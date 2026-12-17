@@ -1,32 +1,43 @@
-# ContentMemory — Demo Video Script (90 Seconds)
+# ContentMemory — 3-Minute YouTube Demo Script (Official Content Guide Format)
 
-**Target Persona:** Maya Patel, Content Marketing Manager at FlowDesk (a small B2B helpdesk SaaS).  
-**Stack Shown:** Streamlit UI + Hindsight Cloud + Groq (`openai/gpt-oss-120b`).
+> **Format:** 1080p screen recording + voiceover (3 minutes). Post publicly on YouTube (not Google Drive).
+
+## 5 High-Performing YouTube Title Options
+1. Why Stateless Marketing Agents Keep Failing—And How Hindsight Fixed Ours
+2. I Built a Content Strategist With Hindsight That Grades Its Own Misses
+3. Memory OFF vs. Hindsight ON: Inside a Self-Improving B2B Agent
+4. How Our Marketing Agent Learned Email Open-Rate Rules Without If-Statements
+5. Inside ContentMemory: Retain, Recall, Reflect, and Self-Scoring in Python
 
 ---
 
-## Scene 1 (0:00 – 0:15): The Problem — Content Amnesia
-- **Visual:** Open the **Planner & Drafts (OFF vs ON)** tab with the preset prompt loaded:  
-  `"What should we publish next week on LinkedIn, and why?"`
-- **Narration:**
-  > "Small SaaS marketing teams don't struggle to generate words—they struggle with **content amnesia**. Every week they forget which formats actually drove demo sign-ups, repeat topics they covered two weeks ago, and drift off brand voice. Look at the left column—**Memory OFF**: generic SaaS advice with zero knowledge of FlowDesk's buyers, voice, or history."
+## Thumbnail Prompt (Google Nano Banana — 16:9)
+> Generate a viral thumbnail for this YouTube video. Make the thumbnail attention grabbing and something that people scrolling would want to click on if they see it. The aspect ratio needs to be 16:9. Visual concept: split-screen comparison — left side labeled "NO MEMORY" showing a confused red loop of repeated blog topics and "0% Context", right side labeled "HINDSIGHT MEMORY" showing a clean dark-mode dashboard with a glowing brain-graph, "+4.72% vs 1.42%", and an honest "50% Hit/Miss Scorecard" badge. High-contrast clean developer aesthetic, bold readable sans-serif typography, no clutter.
 
-## Scene 2 (0:15 – 0:38): ContentMemory Solving It + "Why this?"
-- **Visual:** Pan to the right column (**Memory ON — ContentMemory + Hindsight**), then scroll down to the **"Why this?"** panel and expand 2–3 recalled memory cards.
-- **Narration:**
-  > "Now look at **Memory ON**, powered by Hindsight Cloud and Groq's `openai/gpt-oss-120b`. Before recommending anything, ContentMemory recalls FlowDesk's 6-month history: LinkedIn `how-to` posts average **4.72%** engagement versus **1.42%** for product announcements; it flags that `ticket response time` was covered days ago on December 15; and it targets our named founder persona **Arjun** on `customer retention`. And in **Why this?**, every claim links directly to the actual Hindsight memories, mental models, and directives."
+---
 
-## Scene 3 (0:38 – 0:55): Feedback + Self-Scoring Scorecard (Hits AND Misses)
-- **Visual:** Open **Feedback & Log Results** briefly, then switch to **Self-Scorecard (Hit / Miss)** showing the computed channel medians (`3.82%` LinkedIn, `37.1%` Email open rate, `10.0` Blog demos), the cumulative hit-rate chart, and the 2 evaluated predictions (`1 HIT`, `1 MISS`, `50.0%` hit rate).
+## 0:00 – 0:30 | Quick Intro
+- **On Screen:** Open VS Code / terminal at `c:\Users\POLA YUGENDER\OneDrive\Desktop\code_crushers` showing `README.md` architecture diagram, then switch to the running Streamlit UI (`.\run_demo.ps1` -> `http://localhost:8501`).
 - **Narration:**
-  > "When Maya approves, edits, or rejects a draft—or uploads performance CSVs—ContentMemory retains the reason into Hindsight. Even better, it keeps score on itself. Every recommendation makes a falsifiable prediction against our real channel median. When we logged real results, ContentMemory scored a **5.3% LinkedIn HIT**—and an honest **28.1% Email MISS** when a 63-character subject line slipped through—retaining both lessons permanently."
+  > "Hey everyone, I'm [YOUR NAME] from the Code Crushers team. We built **ContentMemory**—an evidence-driven Content Strategy Agent for B2B marketing teams, built in Python with Hindsight Cloud and Groq (`openai/gpt-oss-120b`). Instead of generating forgetful copy from scratch every week, ContentMemory remembers every post, performance metric, editor rejection, and campaign decision—and keeps an honest scorecard on its own predictions."
 
-## Scene 4 (0:55 – 1:15): Proof of Learning (Interaction 1 → 5 → 20)
-- **Visual:** Switch to **Learning Curve (1 → 5 → 20)** tab showing the three live Hindsight stages side-by-side (`flowdesk-demo-stage1`, `flowdesk-demo-stage5`, `flowdesk-content-memory`), then glance at **What I've Learned** mental models.
+## 0:30 – 1:00 | The Problem (Agent Without Memory)
+- **On Screen:** In `app.py` (**Planner & Drafts (OFF vs ON)** tab), run `"What should we publish next week on LinkedIn, and why?"` and zoom in on the **left column (`Memory OFF`)**.
 - **Narration:**
-  > "On the exact same LinkedIn prompt: at **Interaction 1**, ContentMemory gives honest baseline advice. By **Interaction 5**, it speaks in FlowDesk's clear, practical voice and rejects hype. By **Interaction 20**, it cites real post IDs, avoids 30-day repeats, and applies months of campaign decisions—with live Hindsight mental models tracking what is ready versus still refreshing."
+  > "Here's what happens when a normal LLM runs this workflow with **Memory OFF**. It gives generic SaaS advice—carousels, vague CTAs, invented placeholders—and has zero idea that our product is FlowDesk, that our buyers are support managers like Priya and founders like Arjun, or that we already posted about ticket response times four days ago. That's content amnesia."
 
-## Scene 5 (1:15 – 1:30): Close & $50/Month Value
-- **Visual:** Return to **Planner & Drafts** side-by-side view.
+## 1:00 – 3:00 | Live Demo (`retain`, `recall`, `reflect`, Mental Models & Scorecard)
+- **On Screen (1:00 – 1:45):** Pan to the **right column (`Memory ON`)**, scroll down to **"Why this?"**, expand 2–3 recalled Hindsight memories, and briefly show `agent/content-strategist/bank-template.json` + `src/contentmemory/memory.py`.
 - **Narration:**
-  > "For a lean B2B marketing team, avoiding just one wasted campaign or off-brand sprint pays for a $50/month tool many times over. That's **ContentMemory**—a content strategist that actually remembers and learns."
+  > "Now look at **Memory ON**. Under the hood, `bank-template.json` configures Hindsight with 4 directives and 4 mental models—*Brand Voice*, *What Performs*, *Topic Coverage and Gaps*, and *Audience Preferences*. Before recommending anything, `ContentMemoryAgent` in `src/contentmemory/agent.py` calls `recall_content_memory` and `reflect_on_strategy`. It recalls from our 6-month history that LinkedIn `how-to` posts average `4.72%` engagement versus `1.42%` for announcements, flags recent December coverage so we don't repeat ourselves, and shows every underlying memory right here in **Why this?**."
+- **On Screen (1:45 – 2:25):** Click **Feedback & Log Results** -> show Approve/Edit/Reject + CSV uploader (`src/contentmemory/ingestion.py`), then click **Self-Scorecard (Hit / Miss)** (`src/contentmemory/predictions.py`).
+- **Narration:**
+  > "When an editor rejects hype copy or logs metrics via CSV, `retain_editor_feedback` and `retain_published_post` persist it with deterministic `document_id`s and ISO timestamps. And here's our favorite part—the **Self-Scorecard**. Every recommendation predicts one metric against FlowDesk's real channel median (`3.82%` LinkedIn engagement, `37.1%` Email open rate). When we log real results, ContentMemory marks itself **HIT** (`5.3%` LinkedIn) or **MISS** (`28.1%` Email when a 63-char subject line slipped through) and retains both lessons into Hindsight."
+- **On Screen (2:25 – 3:00):** Click **Learning Curve (1 → 5 → 20)** (`scripts/demo.py` / `data/learning_curve_run.json`) and **What I've Learned**.
+- **Narration:**
+  > "Finally, in **Learning Curve**, you can see the exact same prompt across three live Hindsight banks: Interaction 1 (empty bank baseline), Interaction 5 (brand voice and editor feedback), and Interaction 20 (full 6-month history, `224` recalled memories, and past decisions). And in **What I've Learned**, we track Hindsight's background operation status honestly so the UI never claims something is learned before consolidation finishes."
+
+## 3:00 – 3:30 | Key Takeaway & What Surprised Us
+- **On Screen:** Show `src/contentmemory/memory.py` (`ensure_bank` mental-model tag sync) and the GitHub repo `https://github.com/polayugender/code_crushers`.
+- **Narration:**
+  > "What surprised us most? When we first configured Hindsight mental models, adding multiple `tags` filtered out memories until `keep_trace: true` showed us why zero sources were in scope—clearing that scope unlocked 5,000-character syntheses across all 4 models. Check out the full code on GitHub, and thanks for watching!"
