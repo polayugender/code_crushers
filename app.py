@@ -1,8 +1,7 @@
-"""ContentMemory Streamlit App — Isolated Per-User B2B Content Strategy Agent."""
+"""ContentMemory Streamlit App — Authenticated, Owner-Isolated B2B Content Strategy Agent."""
 
 from __future__ import annotations
 
-import json
 import sys
 import uuid
 from dataclasses import replace
@@ -16,10 +15,18 @@ REPO_ROOT = Path(__file__).resolve().parent
 SRC_DIR = REPO_ROOT / "src"
 for _p in (str(REPO_ROOT), str(SRC_DIR)):
     if _p not in sys.path:
-        sys.path.insert(0, _p)
+        sys.path.insert(0, str(_p))
 
 from contentmemory.agent import AgentConfigurationError, AgentResponse, ContentMemoryAgent
+from contentmemory.backup import create_sqlite_backup, verify_backup_restore
 from contentmemory.config import Settings, load_settings
+from contentmemory.db import (
+    AuthorizationError,
+    ContentMemoryDB,
+    RateLimitExceededError,
+    UserAccount,
+    WorkspaceRecord,
+)
 from contentmemory.ingestion import parse_metrics_csv, parse_posts_csv
 from contentmemory.memory import ContentMemoryStore, MemoryServiceError, RetainOutcome
 from contentmemory.predictions import (
@@ -27,21 +34,16 @@ from contentmemory.predictions import (
     compute_scorecard,
     create_prediction_record,
     evaluate_prediction,
-    load_ledger,
-    save_ledger,
 )
-from contentmemory.workspaces import (
-    WorkspacePaths,
-    WorkspaceProfile,
-    append_workspace_posts,
-    ensure_workspace_initialized,
-    get_workspace_paths,
-    list_user_workspaces,
-    load_workspace_posts,
-    load_workspace_profile,
-    save_workspace_profile,
-    slugify_workspace,
+from contentmemory.security import (
+    SecurityValidationError,
+    validate_channel,
+    validate_csv_upload,
+    validate_post_id,
+    validate_publish_date,
+    validate_text_field,
 )
+from contentmemory.workspaces import WorkspaceProfile, get_workspace_paths, load_workspace_posts, load_workspace_profile
 
 st.set_page_config(
     page_title="ContentMemory — Personal Content Strategy Agent",
@@ -58,9 +60,14 @@ BLANK_POSTS_CSV_TEMPLATE = (
 )
 
 
+def _get_db() -> ContentMemoryDB:
+    return ContentMemoryDB()
+
+
 def _init_session_state() -> None:
     defaults: dict[str, Any] = {
-        "active_workspace": "",
+        "auth_user_id": "",
+        "active_workspace_slug": "",
         "demo_mode": False,
         "last_query": "What should we publish next week on LinkedIn, and why?",
         "off_response": None,
@@ -72,10 +79,6 @@ def _init_session_state() -> None:
         if key not in st.session_state:
             st.session_state[key] = val
 
-    qp_ws = st.query_params.get("workspace")
-    if qp_ws and not st.session_state.active_workspace and not st.session_state.demo_mode:
-        st.session_state.active_workspace = slugify_workspace(str(qp_ws))
-
 
 def _reset_workspace_session() -> None:
     st.session_state.off_response = None
@@ -84,16 +87,13 @@ def _reset_workspace_session() -> None:
     st.session_state.pending_ops = {}
 
 
-def _build_runtime(
-    base_settings: Settings, ws_paths: WorkspacePaths
-) -> tuple[Settings, ContentMemoryStore | None, ContentMemoryAgent | None, str | None]:
-    ws_settings = replace(base_settings, bank_id=ws_paths.bank_id)
-    try:
-        store = ContentMemoryStore(ws_settings)
-        agent = ContentMemoryAgent(ws_settings, store=store, posts_path=ws_paths.posts_path)
-        return ws_settings, store, agent, None
-    except (MemoryServiceError, AgentConfigurationError) as exc:
-        return ws_settings, None, None, str(exc)
+def _require_admin(user: UserAccount) -> None:
+    if user.role != "admin":
+        raise AuthorizationError("Admin privileges are required for this action.")
+
+
+def _require_workspace_owner(db: ContentMemoryDB, slug: str, user: UserAccount) -> WorkspaceRecord:
+    return db.get_owned_workspace(slug=slug, owner_user_id=user.user_id)
 
 
 def _record_event(kind: str, detail: str, outcome: RetainOutcome | None = None) -> None:
@@ -111,82 +111,141 @@ def _record_event(kind: str, detail: str, outcome: RetainOutcome | None = None) 
 
 
 def _parse_csv_list(raw: str) -> list[str]:
-    return [part.strip() for part in raw.split(",") if part.strip()]
+    return [part.strip() for part in raw.split(",") if part.strip()][:20]
+
+
+def _render_auth_gate(db: ContentMemoryDB) -> UserAccount | None:
+    user_id = st.session_state.auth_user_id
+    if user_id:
+        user = db.get_user_by_id(user_id)
+        if user is not None:
+            return user
+        st.session_state.auth_user_id = ""
+
+    st.info(
+        "Sign in or create an account to access your private ContentMemory workspaces and Hindsight memory banks."
+    )
+    tab_login, tab_register = st.tabs(["Sign In", "Create Account"])
+
+    with tab_login:
+        with st.form("login_form"):
+            username = st.text_input("Username", placeholder="e.g., alex.rivera")
+            password = st.text_input("Password", type="password")
+            if st.form_submit_button("Sign In", type="primary"):
+                try:
+                    user = db.authenticate_user(username=username, password=password)
+                    st.session_state.auth_user_id = user.user_id
+                    st.session_state.active_workspace_slug = ""
+                    st.session_state.demo_mode = False
+                    _reset_workspace_session()
+                    st.rerun()
+                except (SecurityValidationError, AuthorizationError, RateLimitExceededError) as exc:
+                    st.error(str(exc))
+
+    with tab_register:
+        with st.form("register_form"):
+            new_user = st.text_input("Username (3-32 lowercase chars)", placeholder="e.g., alex.rivera")
+            display_name = st.text_input("Your Name", placeholder="e.g., Alex Rivera")
+            pw1 = st.text_input("Password (min 8 chars)", type="password")
+            pw2 = st.text_input("Confirm Password", type="password")
+            if st.form_submit_button("Create Account", type="primary"):
+                if pw1 != pw2:
+                    st.error("Passwords do not match.")
+                else:
+                    try:
+                        user = db.register_user(
+                            username=new_user,
+                            password=pw1,
+                            display_name=display_name,
+                        )
+                        st.session_state.auth_user_id = user.user_id
+                        st.session_state.active_workspace_slug = ""
+                        st.session_state.demo_mode = False
+                        _reset_workspace_session()
+                        st.success(f"Account created ({user.username}, role={user.role}).")
+                        st.rerun()
+                    except (SecurityValidationError, RateLimitExceededError) as exc:
+                        st.error(str(exc))
+    return None
 
 
 def _render_brand_profile_form(
-    store: ContentMemoryStore, ws_paths: WorkspacePaths, profile: WorkspaceProfile, *, key_prefix: str
+    db: ContentMemoryDB,
+    user: UserAccount,
+    ws: WorkspaceRecord,
+    store: ContentMemoryStore,
 ) -> None:
-    st.subheader(f"Your Brand Profile (`{ws_paths.slug}`)")
+    profile = ws.profile
+    st.subheader(f"Your Brand Profile (`{ws.slug}`)")
     st.caption(
-        "Enter your own company, voice, personas, and goals. ContentMemory retains this exclusively to your "
-        f"private Hindsight bank (`{ws_paths.bank_id}`)."
+        "Enter your own company, voice, personas, and goals. Saved strictly to your owned workspace "
+        f"and retained to your isolated Hindsight bank (`{ws.bank_id}`)."
     )
-    with st.form(f"{key_prefix}_profile_form"):
+    with st.form("tab_setup_profile_form"):
         c1, c2 = st.columns(2)
-        owner_name = c1.text_input("Your Name", value=profile.owner_name, placeholder="e.g., Alex Rivera")
-        company_name = c2.text_input("Company / Brand Name", value=profile.company_name, placeholder="e.g., Acme Analytics")
+        owner_name = c1.text_input("Your Name", value=profile.owner_name or user.display_name)
+        company_name = c2.text_input("Company / Brand Name", value=profile.company_name)
         product_summary = st.text_area(
             "What does your product/company do?",
             value=profile.product_summary,
-            placeholder="e.g., B2B SaaS tool helping RevOps teams automate CRM data hygiene.",
             height=80,
         )
         c3, c4 = st.columns(2)
         personas_str = c3.text_input(
             "Target Personas (comma-separated)",
             value=", ".join(profile.target_personas),
-            placeholder="e.g., RevOps Lead, VP Sales",
         )
         topics_str = c4.text_input(
             "Core Content Topics (comma-separated)",
             value=", ".join(profile.core_topics),
-            placeholder="e.g., pipeline attribution, CRM cleanup, forecasting",
         )
         channels = st.multiselect(
             "Active Channels",
             ["linkedin", "blog", "email"],
             default=[c for c in profile.channels if c in {"linkedin", "blog", "email"}] or ["linkedin", "blog", "email"],
         )
-        primary_goal = st.text_input(
-            "Primary Content Goal",
-            value=profile.primary_goal,
-            placeholder="e.g., More qualified product demo requests",
-        )
+        primary_goal = st.text_input("Primary Content Goal", value=profile.primary_goal)
         voice_rules_str = st.text_area(
             "Brand Voice Rules (one per line)",
             value="\n".join(profile.voice_rules),
-            placeholder="Clear, practical, peer-to-peer\nLead with real workflows and numbers",
             height=80,
         )
         banned_str = st.text_input(
             "Banned Phrases / Words to Avoid (comma-separated)",
             value=", ".join(profile.banned_phrases),
-            placeholder="e.g., game-changer, revolutionary, unlock synergies",
         )
         save_btn = st.form_submit_button("Save Brand Profile & Retain to Hindsight", type="primary")
 
     if save_btn:
-        if not company_name.strip() or not product_summary.strip():
-            st.error("Please provide at least your Company / Brand Name and Product Summary.")
-            return
-
-        updated = WorkspaceProfile(
-            workspace_slug=ws_paths.slug,
-            bank_id=ws_paths.bank_id,
-            owner_name=owner_name.strip(),
-            company_name=company_name.strip(),
-            product_summary=product_summary.strip(),
-            target_personas=_parse_csv_list(personas_str) or ["Target Buyer"],
-            channels=channels or ["linkedin", "blog", "email"],
-            voice_rules=[line.strip() for line in voice_rules_str.splitlines() if line.strip()] or ["Clear, helpful, practical"],
-            banned_phrases=_parse_csv_list(banned_str),
-            primary_goal=primary_goal.strip() or "Drive qualified conversions",
-            core_topics=_parse_csv_list(topics_str) or ["product workflows"],
-            created_at=profile.created_at or datetime.now(timezone.utc).isoformat(),
-            is_demo=False,
-        )
         try:
+            _require_workspace_owner(db, ws.slug, user)
+            clean_owner = validate_text_field(owner_name or user.display_name, field_name="Your Name", max_len=80)
+            clean_company = validate_text_field(company_name, field_name="Company / Brand Name", max_len=100)
+            clean_summary = validate_text_field(product_summary, field_name="Product Summary", max_len=1500)
+            clean_goal = validate_text_field(
+                primary_goal or "Drive qualified conversions", field_name="Primary Content Goal", max_len=240
+            )
+
+            updated = WorkspaceProfile(
+                workspace_slug=ws.slug,
+                bank_id=ws.bank_id,
+                owner_name=clean_owner,
+                company_name=clean_company,
+                product_summary=clean_summary,
+                target_personas=_parse_csv_list(personas_str) or ["Target Buyer"],
+                channels=channels or ["linkedin", "blog", "email"],
+                voice_rules=[
+                    validate_text_field(line, field_name="Voice rule", max_len=300)
+                    for line in voice_rules_str.splitlines()
+                    if line.strip()
+                ][:15]
+                or ["Clear, helpful, practical"],
+                banned_phrases=_parse_csv_list(banned_str),
+                primary_goal=clean_goal,
+                core_topics=_parse_csv_list(topics_str) or ["product workflows"],
+                created_at=profile.created_at or datetime.now(timezone.utc).isoformat(),
+                is_demo=False,
+            )
             with st.spinner("Provisioning your Hindsight bank and retaining brand profile..."):
                 store.ensure_bank()
                 outcome = store.retain_brand_guideline(
@@ -198,34 +257,35 @@ def _render_brand_profile_form(
                     banned_phrases=updated.banned_phrases or ["generic hype"],
                     primary_goal=updated.primary_goal,
                     core_topics=updated.core_topics,
-                    document_id=f"brand-guide-{ws_paths.slug}",
+                    document_id=f"brand-guide-{ws.slug}",
                     timestamp=datetime.now(timezone.utc).isoformat(),
                     synthetic=False,
                     retain_async=False,
                 )
-            save_workspace_profile(ws_paths, updated)
+            db.save_owned_profile(workspace_id=ws.workspace_id, owner_user_id=user.user_id, profile=updated)
             _record_event("brand_profile", f"Saved brand guide for {updated.company_name}", outcome)
-            st.success(
-                f"Brand profile saved for **{updated.company_name}** and retained to Hindsight bank `{ws_paths.bank_id}`."
-            )
+            st.success(f"Brand profile saved for **{updated.company_name}**.")
             st.rerun()
-        except MemoryServiceError as exc:
-            st.error(f"Could not save brand profile to Hindsight: {exc}")
+        except (SecurityValidationError, AuthorizationError, MemoryServiceError) as exc:
+            st.error(str(exc))
 
 
 def _render_prediction_recorder(
+    db: ContentMemoryDB,
+    user: UserAccount,
+    ws: WorkspaceRecord,
     store: ContentMemoryStore,
     res: AgentResponse,
-    ws_paths: WorkspacePaths,
     known_posts: list[dict[str, Any]],
-    profile: WorkspaceProfile,
 ) -> None:
     cand = res.prediction_candidate
-    if not cand or res.empty_bank or res.memory_unavailable:
+    if not cand or res.empty_bank or res.memory_unavailable or ws.profile.is_demo:
         return
 
     medians = compute_channel_medians(known_posts)
     ch = str(cand.get("channel", "linkedin")).lower()
+    if ch not in {"linkedin", "blog", "email"}:
+        ch = "linkedin"
     metric_name = str(cand.get("metric_name", "engagement_rate"))
     ch_median = medians.get(ch, {}).get(metric_name, 0.0)
     target_val = cand.get("target_value")
@@ -243,25 +303,26 @@ def _render_prediction_recorder(
     st.info(str(cand.get("statement") or ""))
 
     if st.button("Record Prediction to My Scorecard & Hindsight", key="record_pred_btn"):
-        doc_ids = [m.document_id for m in res.recalled_memories if m.document_id][:6]
-        ev_summary = "; ".join(doc_ids) if doc_ids else "Hindsight memory bank"
-        default_persona = profile.target_personas[0] if profile.target_personas else "Target Buyer"
-        default_topic = profile.core_topics[0] if profile.core_topics else "core topic"
-        rec = create_prediction_record(
-            channel=ch,
-            format_name=str(cand.get("format", "how-to")),
-            topic=str(cand.get("topic", default_topic)),
-            persona=str(cand.get("persona", default_persona)),
-            title_or_angle=str(cand.get("title_or_angle", st.session_state.last_query[:80])),
-            medians=medians,
-            metric_name=metric_name,
-            target_value=target_num,
-            statement=str(cand.get("statement") or ""),
-            evidence_doc_ids=doc_ids,
-            evidence_summary=ev_summary,
-            synthetic=False,
-        )
         try:
+            _require_workspace_owner(db, ws.slug, user)
+            doc_ids = [m.document_id for m in res.recalled_memories if m.document_id][:6]
+            ev_summary = "; ".join(doc_ids) if doc_ids else "Hindsight memory bank"
+            default_persona = ws.profile.target_personas[0] if ws.profile.target_personas else "Target Buyer"
+            default_topic = ws.profile.core_topics[0] if ws.profile.core_topics else "core topic"
+            rec = create_prediction_record(
+                channel=ch,
+                format_name=str(cand.get("format", "how-to"))[:40],
+                topic=str(cand.get("topic", default_topic))[:120],
+                persona=str(cand.get("persona", default_persona))[:80],
+                title_or_angle=str(cand.get("title_or_angle", st.session_state.last_query[:80]))[:200],
+                medians=medians,
+                metric_name=metric_name,
+                target_value=target_num,
+                statement=str(cand.get("statement") or "")[:400],
+                evidence_doc_ids=doc_ids,
+                evidence_summary=ev_summary,
+                synthetic=False,
+            )
             outcome = store.retain_prediction(
                 prediction_id=rec.prediction_id,
                 created_at=rec.created_at,
@@ -277,13 +338,11 @@ def _render_prediction_recorder(
                 synthetic=False,
                 retain_async=False,
             )
-            ledger = load_ledger(ws_paths.ledger_path)
-            ledger.append(rec)
-            save_ledger(ledger, ws_paths.ledger_path)
-            _record_event("prediction", f"Recorded {rec.prediction_id} ({rec.channel} {rec.metric_name}>={rec.target_value})", outcome)
-            st.success(f"Prediction `{rec.prediction_id}` recorded to your Scorecard and retained to Hindsight.")
-        except MemoryServiceError as exc:
-            st.error(f"Could not retain prediction: {exc}")
+            db.upsert_prediction(workspace_id=ws.workspace_id, owner_user_id=user.user_id, record=rec)
+            _record_event("prediction", f"Recorded {rec.prediction_id}", outcome)
+            st.success(f"Prediction `{rec.prediction_id}` saved to your Scorecard and retained to Hindsight.")
+        except (AuthorizationError, MemoryServiceError) as exc:
+            st.error(str(exc))
 
 
 def _render_why_this_panel(res: AgentResponse) -> None:
@@ -293,10 +352,7 @@ def _render_why_this_panel(res: AgentResponse) -> None:
             st.warning(w)
 
     if res.empty_bank:
-        st.info(
-            "Your workspace bank has 0 retained documents right now. Add your Brand Profile or log/upload your own "
-            "past posts so ContentMemory learns your brand."
-        )
+        st.info("Your workspace bank has 0 retained documents right now. Add your Brand Profile or log your own posts.")
         return
     if res.memory_unavailable:
         st.error("Hindsight memory could not be reached for this request. No metrics were invented.")
@@ -331,73 +387,68 @@ def _render_why_this_panel(res: AgentResponse) -> None:
 
 
 def _render_inline_feedback_box(
-    store: ContentMemoryStore, profile: WorkspaceProfile, res: AgentResponse
+    db: ContentMemoryDB, user: UserAccount, ws: WorkspaceRecord, store: ContentMemoryStore
 ) -> None:
+    if ws.profile.is_demo:
+        return
     with st.expander("Give Feedback on This Plan / Draft (Retained to Your Hindsight Bank)", expanded=False):
         with st.form("inline_feedback_form", clear_on_submit=True):
             c1, c2, c3 = st.columns(3)
             decision = c1.selectbox("Decision", ["approved", "edited", "rejected"])
             channel = c2.selectbox("Channel", ["linkedin", "blog", "email"])
-            topic = c3.text_input(
-                "Topic",
-                value=profile.core_topics[0] if profile.core_topics else "",
-                placeholder="e.g., onboarding, pricing, retention",
-            )
-            reviewer = st.text_input("Reviewer", value=profile.owner_name, placeholder="Your name")
+            topic = c3.text_input("Topic", value=ws.profile.core_topics[0] if ws.profile.core_topics else "")
+            reviewer = st.text_input("Reviewer", value=ws.profile.owner_name or user.display_name)
             draft_title = st.text_input("Draft / Plan Summary", value=st.session_state.last_query[:120])
-            reason = st.text_area(
-                "Reason (what worked, what to change, or why rejected)",
-                placeholder="e.g., Tone was too formal; lead with a concrete customer question instead.",
-            )
-            actionable_rule = st.text_input(
-                "Rule for future drafts (optional)",
-                placeholder="e.g., Keep LinkedIn hooks under 2 lines with a concrete number.",
-            )
+            reason = st.text_area("Reason (what worked, what to change, or why rejected)")
+            actionable_rule = st.text_input("Rule for future drafts (optional)")
             submitted = st.form_submit_button("Retain Feedback to My Memory")
 
         if submitted:
-            if not reason.strip():
-                st.error("Please enter a reason so ContentMemory learns *why*.")
-                return
-            fb_id = f"fb-ui-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:5]}"
-            fb_payload = {
-                "feedback_id": fb_id,
-                "synthetic": False,
-                "decision": decision,
-                "channel": channel,
-                "topic": topic.strip() or "general",
-                "reviewer": reviewer.strip() or "User",
-                "reviewed_at": datetime.now(timezone.utc).isoformat(),
-                "draft_title": draft_title.strip() or "Planner draft",
-                "reason": reason.strip(),
-                "actionable_rule": actionable_rule.strip() or reason.strip(),
-            }
             try:
-                outcome = store.retain_editor_feedback(fb_payload, retain_async=False)
-                _record_event("feedback", f"{decision.upper()} ({channel}): {reason.strip()[:80]}", outcome)
-                st.success(
-                    f"Feedback retained (`{outcome.document_id}`, status=`{outcome.learned_status}`) to `{store.bank_id}`."
+                _require_workspace_owner(db, ws.slug, user)
+                clean_ch = validate_channel(channel)
+                clean_topic = validate_text_field(topic or "general", field_name="Topic", max_len=100)
+                clean_reviewer = validate_text_field(reviewer or user.display_name, field_name="Reviewer", max_len=80)
+                clean_title = validate_text_field(draft_title or "Planner draft", field_name="Draft summary", max_len=200)
+                clean_reason = validate_text_field(reason, field_name="Reason", min_len=3, max_len=1500)
+                clean_rule = validate_text_field(actionable_rule or clean_reason, field_name="Rule", max_len=500)
+
+                fb_id = f"fb-ui-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:5]}"
+                outcome = store.retain_editor_feedback(
+                    {
+                        "feedback_id": fb_id,
+                        "synthetic": False,
+                        "decision": decision,
+                        "channel": clean_ch,
+                        "topic": clean_topic,
+                        "reviewer": clean_reviewer,
+                        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+                        "draft_title": clean_title,
+                        "reason": clean_reason,
+                        "actionable_rule": clean_rule,
+                    },
+                    retain_async=False,
                 )
-            except MemoryServiceError as exc:
-                st.error(f"Could not save feedback to Hindsight: {exc}")
+                _record_event("feedback", f"{decision.upper()} ({clean_ch}): {clean_reason[:80]}", outcome)
+                st.success(f"Feedback retained (`{outcome.document_id}`, status=`{outcome.learned_status}`).")
+            except (SecurityValidationError, AuthorizationError, MemoryServiceError) as exc:
+                st.error(str(exc))
 
 
 def _render_planner_tab(
+    db: ContentMemoryDB,
+    user: UserAccount,
+    ws: WorkspaceRecord,
     store: ContentMemoryStore,
     agent: ContentMemoryAgent,
-    ws_paths: WorkspacePaths,
     known_posts: list[dict[str, Any]],
-    profile: WorkspaceProfile,
 ) -> None:
-    brand_label = profile.company_name or ws_paths.slug
+    brand_label = ws.profile.company_name or ws.slug
     st.subheader(f"Weekly Content Planner & Drafts — {brand_label}")
-    st.caption(
-        "Compare generic B2B advice (Memory OFF) against your workspace's Hindsight memory (Memory ON) "
-        "on the exact same prompt."
-    )
+    st.caption("Compare generic B2B advice (Memory OFF) against your workspace's Hindsight memory (Memory ON).")
 
-    sample_topic = profile.core_topics[0] if profile.core_topics else "our product's core use case"
-    sample_persona = profile.target_personas[0] if profile.target_personas else "our target buyer"
+    sample_topic = ws.profile.core_topics[0] if ws.profile.core_topics else "our product's core use case"
+    sample_persona = ws.profile.target_personas[0] if ws.profile.target_personas else "our target buyer"
     presets = [
         "What should we publish next week on LinkedIn, and why?",
         f"Plan next week's email newsletter and subject line for {brand_label}.",
@@ -413,6 +464,7 @@ def _render_planner_tab(
         "Ask ContentMemory for next week's plan or a draft:",
         value=st.session_state.last_query,
         height=85,
+        max_chars=1200,
     )
     col_btn1, col_btn2 = st.columns([2, 3])
     compare_mode = col_btn1.radio(
@@ -423,26 +475,29 @@ def _render_planner_tab(
     run_clicked = col_btn2.button("Run ContentMemory", type="primary", use_container_width=True)
 
     if run_clicked:
-        if not query.strip():
-            st.warning("Enter a planning or drafting request first.")
-        else:
-            st.session_state.last_query = query.strip()
+        try:
+            clean_query = validate_text_field(query, field_name="Prompt", min_len=3, max_len=1200)
+            if not ws.profile.is_demo:
+                _require_workspace_owner(db, ws.slug, user)
+            db.check_and_record_rate_limit(
+                actor_key=user.user_id,
+                action="planner_run",
+                max_attempts=12,
+                window_seconds=300,
+            )
+            st.session_state.last_query = clean_query
             if compare_mode.startswith("Side-by-side"):
                 with st.spinner("Running Memory OFF (generic baseline)..."):
-                    try:
-                        st.session_state.off_response = agent.run(query.strip(), memory_enabled=False)
-                    except Exception as exc:
-                        st.error(f"Memory OFF call failed: {exc}")
-                        st.session_state.off_response = None
+                    st.session_state.off_response = agent.run(clean_query, memory_enabled=False)
             else:
                 st.session_state.off_response = None
 
-            with st.spinner(f"Running Memory ON (recalling `{ws_paths.bank_id}`)..."):
-                try:
-                    st.session_state.on_response = agent.run(query.strip(), memory_enabled=True)
-                except Exception as exc:
-                    st.error(f"Memory ON call failed: {exc}")
-                    st.session_state.on_response = None
+            with st.spinner(f"Running Memory ON (recalling `{ws.bank_id}`)..."):
+                st.session_state.on_response = agent.run(clean_query, memory_enabled=True)
+        except (SecurityValidationError, AuthorizationError, RateLimitExceededError) as exc:
+            st.error(str(exc))
+        except Exception as exc:
+            st.error(f"Agent execution failed: {exc}")
 
     off_res: AgentResponse | None = st.session_state.off_response
     on_res: AgentResponse | None = st.session_state.on_response
@@ -469,111 +524,91 @@ def _render_planner_tab(
                 st.markdown(on_res.answer)
 
         if on_res is not None:
-            _render_prediction_recorder(store, on_res, ws_paths, known_posts, profile)
+            _render_prediction_recorder(db, user, ws, store, on_res, known_posts)
             st.divider()
             _render_why_this_panel(on_res)
-            _render_inline_feedback_box(store, profile, on_res)
+            _render_inline_feedback_box(db, user, ws, store)
 
 
 def _render_feedback_and_results_tab(
+    db: ContentMemoryDB,
+    user: UserAccount,
+    ws: WorkspaceRecord,
     store: ContentMemoryStore,
-    ws_paths: WorkspacePaths,
     known_posts: list[dict[str, Any]],
-    profile: WorkspaceProfile,
 ) -> None:
-    if profile.is_demo:
-        st.info("You are viewing the optional read-only FlowDesk Demo showcase. Create your own workspace in the sidebar to log your own data.")
+    if ws.profile.is_demo:
+        st.info("Read-only FlowDesk showcase. Switch back to your own workspace to log feedback or upload data.")
         return
 
     left_col, right_col = st.columns(2)
 
     with left_col:
         st.subheader("Editor Feedback (Approve / Edit / Reject)")
-        st.caption("Every editorial decision and reason is retained to your Hindsight bank so future drafts stay on-voice.")
         with st.form("standalone_feedback_form", clear_on_submit=True):
             decision = st.selectbox("Decision", ["approved", "edited", "rejected"], key="fb_dec")
             channel = st.selectbox("Channel", ["linkedin", "blog", "email"], key="fb_ch")
-            topic = st.text_input(
-                "Topic",
-                value=profile.core_topics[0] if profile.core_topics else "",
-                placeholder="e.g., onboarding, retention",
-                key="fb_topic",
-            )
-            reviewer = st.text_input("Reviewer", value=profile.owner_name, placeholder="Your name", key="fb_rev")
-            draft_title = st.text_input("Draft Title / Hook", key="fb_title", placeholder="e.g., 3 mistakes in our pricing page")
+            topic = st.text_input("Topic", value=ws.profile.core_topics[0] if ws.profile.core_topics else "", key="fb_topic")
+            reviewer = st.text_input("Reviewer", value=ws.profile.owner_name or user.display_name, key="fb_rev")
+            draft_title = st.text_input("Draft Title / Hook", key="fb_title")
             reason = st.text_area("Why was it approved, edited, or rejected?", key="fb_reason")
             rule = st.text_input("Actionable rule for future drafts", key="fb_rule")
             if st.form_submit_button("Retain Editor Feedback", type="primary"):
-                if not draft_title.strip() or not reason.strip():
-                    st.error("Both draft title and reason are required.")
-                else:
+                try:
+                    _require_workspace_owner(db, ws.slug, user)
+                    clean_ch = validate_channel(channel)
+                    clean_topic = validate_text_field(topic or "general", field_name="Topic", max_len=100)
+                    clean_rev = validate_text_field(reviewer or user.display_name, field_name="Reviewer", max_len=80)
+                    clean_title = validate_text_field(draft_title, field_name="Draft title", max_len=200)
+                    clean_reason = validate_text_field(reason, field_name="Reason", min_len=3, max_len=1500)
+                    clean_rule = validate_text_field(rule or clean_reason, field_name="Rule", max_len=500)
+
                     fb_id = f"fb-ui-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:5]}"
-                    try:
-                        store.ensure_bank()
-                        outcome = store.retain_editor_feedback(
-                            {
-                                "feedback_id": fb_id,
-                                "synthetic": False,
-                                "decision": decision,
-                                "channel": channel,
-                                "topic": topic.strip() or "general",
-                                "reviewer": reviewer.strip() or "User",
-                                "reviewed_at": datetime.now(timezone.utc).isoformat(),
-                                "draft_title": draft_title.strip(),
-                                "reason": reason.strip(),
-                                "actionable_rule": rule.strip() or reason.strip(),
-                            },
-                            retain_async=False,
-                        )
-                        _record_event("feedback", f"{decision.upper()}: {draft_title.strip()}", outcome)
-                        st.success(f"Retained `{outcome.document_id}` ({outcome.learned_status}).")
-                    except MemoryServiceError as exc:
-                        st.error(f"Hindsight error: {exc}")
+                    store.ensure_bank()
+                    outcome = store.retain_editor_feedback(
+                        {
+                            "feedback_id": fb_id,
+                            "synthetic": False,
+                            "decision": decision,
+                            "channel": clean_ch,
+                            "topic": clean_topic,
+                            "reviewer": clean_rev,
+                            "reviewed_at": datetime.now(timezone.utc).isoformat(),
+                            "draft_title": clean_title,
+                            "reason": clean_reason,
+                            "actionable_rule": clean_rule,
+                        },
+                        retain_async=False,
+                    )
+                    _record_event("feedback", f"{decision.upper()}: {clean_title}", outcome)
+                    st.success(f"Retained `{outcome.document_id}` ({outcome.learned_status}).")
+                except (SecurityValidationError, AuthorizationError, MemoryServiceError) as exc:
+                    st.error(str(exc))
 
     with right_col:
         st.subheader("Log Your Published Content & Performance")
-        st.caption("Log a single post or upload your own CSV (bad rows and duplicates are isolated safely).")
-
         with st.form("log_single_post_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
-            post_id = c1.text_input(
-                "Post ID",
-                value=f"post-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M')}",
-            )
-            pub_date = c2.text_input(
-                "Publish Date (ISO)",
-                value=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-            )
+            post_id = c1.text_input("Post ID", value=f"post-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M')}")
+            pub_date = c2.text_input("Publish Date (ISO YYYY-MM-DD)", value=datetime.now(timezone.utc).strftime("%Y-%m-%d"))
             c3, c4, c5 = st.columns(3)
             channel = c3.selectbox("Channel", ["linkedin", "blog", "email"], key="log_ch")
-            fmt = c4.selectbox(
-                "Format",
-                ["how-to", "teardown", "case-study", "comparison", "announcement", "opinion", "newsletter"],
-            )
-            persona = c5.text_input(
-                "Target Persona",
-                value=profile.target_personas[0] if profile.target_personas else "",
-                placeholder="e.g., Founder, RevOps Lead",
-            )
-            topic = st.text_input(
-                "Topic",
-                value=profile.core_topics[0] if profile.core_topics else "",
-                placeholder="e.g., customer onboarding",
-                key="log_topic",
-            )
+            fmt = c4.selectbox("Format", ["how-to", "teardown", "case-study", "comparison", "announcement", "opinion", "newsletter"])
+            persona = c5.text_input("Target Persona", value=ws.profile.target_personas[0] if ws.profile.target_personas else "")
+            topic = st.text_input("Topic", value=ws.profile.core_topics[0] if ws.profile.core_topics else "", key="log_topic")
             title = st.text_input("Title / Headline")
-            subject_line = st.text_input("Email Subject Line (optional, for email channel)")
+            subject_line = st.text_input("Email Subject Line (optional)")
             summary = st.text_area("Post Summary / Key Takeaway")
 
             m1, m2, m3, m4, m5 = st.columns(5)
             impressions = m1.number_input("Impressions", min_value=0, value=0, step=100)
-            open_rate = m2.number_input("Open % (email)", min_value=0.0, max_value=100.0, value=0.0, step=0.5)
+            open_rate = m2.number_input("Open %", min_value=0.0, max_value=100.0, value=0.0, step=0.5)
             clicks = m3.number_input("Clicks", min_value=0, value=0, step=10)
             eng_rate = m4.number_input("Eng %", min_value=0.0, max_value=100.0, value=0.0, step=0.1)
             conversions = m5.number_input("Conversions", min_value=0, value=0, step=1)
             notes = st.text_input("Outcome Notes (optional)")
 
-            ledger = load_ledger(ws_paths.ledger_path)
+            ledger = db.list_predictions(workspace_id=ws.workspace_id, owner_user_id=user.user_id)
             pending_preds = [r for r in ledger if r.status == "pending"]
             pred_options = ["(None — log post only)"] + [
                 f"{r.prediction_id} | {r.channel} {r.metric_name}>={r.target_value} | {r.topic}"
@@ -582,85 +617,89 @@ def _render_feedback_and_results_tab(
             selected_pred_label = st.selectbox("Evaluate Pending Prediction (optional)", pred_options)
 
             if st.form_submit_button("Log & Retain Results", type="primary"):
-                if not post_id.strip() or not title.strip() or not summary.strip():
-                    st.error("Post ID, Title, and Summary are required.")
-                else:
+                try:
+                    _require_workspace_owner(db, ws.slug, user)
+                    clean_pid = validate_post_id(post_id)
+                    clean_date = validate_publish_date(pub_date)
+                    clean_ch = validate_channel(channel)
+                    clean_title = validate_text_field(title, field_name="Title", max_len=240)
+                    clean_summary = validate_text_field(summary, field_name="Summary", max_len=2000)
+                    clean_topic = validate_text_field(topic or "general", field_name="Topic", max_len=100)
+                    clean_persona = validate_text_field(persona or "General Buyer", field_name="Target Persona", max_len=80)
+                    clean_subject = validate_text_field(subject_line, field_name="Subject line", min_len=0, max_len=200) if subject_line.strip() else ""
+                    clean_notes = validate_text_field(notes, field_name="Notes", min_len=0, max_len=500) if notes.strip() else ""
+
                     tier = "top-performer" if conversions >= 8 or eng_rate >= 4.0 else ("underperformer" if conversions <= 1 and eng_rate < 1.5 else "median")
                     post_payload = {
-                        "post_id": post_id.strip(),
+                        "post_id": clean_pid,
                         "synthetic": False,
-                        "channel": channel,
+                        "channel": clean_ch,
                         "format": fmt,
-                        "topic": topic.strip() or "general",
-                        "persona": persona.strip() or "General Buyer",
-                        "author": profile.owner_name or "Team",
-                        "published_at": pub_date.strip(),
-                        "title": title.strip(),
-                        "subject_line": subject_line.strip(),
+                        "topic": clean_topic,
+                        "persona": clean_persona,
+                        "author": ws.profile.owner_name or user.display_name,
+                        "published_at": clean_date,
+                        "title": clean_title,
+                        "subject_line": clean_subject,
                         "hook": "",
-                        "summary": summary.strip(),
+                        "summary": clean_summary,
                         "metrics": {
                             "impressions": int(impressions),
-                            "open_rate": float(open_rate) if channel == "email" and open_rate > 0 else None,
+                            "open_rate": float(open_rate) if clean_ch == "email" and open_rate > 0 else None,
                             "clicks": int(clicks),
                             "engagement_rate": float(eng_rate),
                             "conversions": int(conversions),
                         },
                         "performance_tier": tier,
-                        "notes": notes.strip(),
+                        "notes": clean_notes,
                     }
-                    try:
-                        store.ensure_bank()
-                        outcome = store.retain_published_post(post_payload, retain_async=False)
-                        append_workspace_posts(ws_paths, [post_payload])
-                        _record_event("post_results", f"{post_id.strip()} ({channel}, conv={conversions}, eng={eng_rate}%)", outcome)
-                        st.success(f"Retained `{outcome.document_id}` ({outcome.learned_status}) and updated your workspace baselines.")
 
-                        if not selected_pred_label.startswith("(None"):
-                            target_pid = selected_pred_label.split(" | ", 1)[0]
-                            for rec in ledger:
-                                if rec.prediction_id == target_pid:
-                                    metric_lookup = {
-                                        "impressions": float(impressions),
-                                        "open_rate": float(open_rate),
-                                        "clicks": float(clicks),
-                                        "engagement_rate": float(eng_rate),
-                                        "conversions": float(conversions),
-                                    }
-                                    actual_val = metric_lookup.get(rec.metric_name, float(eng_rate))
-                                    evaluate_prediction(
-                                        rec,
-                                        actual_value=actual_val,
-                                        linked_post_id=post_id.strip(),
-                                        notes=notes.strip(),
-                                    )
-                                    save_ledger(ledger, ws_paths.ledger_path)
-                                    lesson_out = store.retain_lesson(
-                                        prediction_id=rec.prediction_id,
-                                        evaluated_at=rec.evaluated_at or datetime.now(timezone.utc).isoformat(),
-                                        channel=rec.channel,
-                                        topic=rec.topic,
-                                        outcome=rec.status,  # type: ignore[arg-type]
-                                        metric_name=rec.metric_name,
-                                        channel_median=rec.channel_median,
-                                        target_value=rec.target_value,
-                                        actual_value=actual_val,
-                                        lesson_text=rec.lesson or "",
-                                        linked_post_id=post_id.strip(),
-                                        synthetic=False,
-                                        retain_async=False,
-                                    )
-                                    _record_event("prediction_eval", f"{rec.prediction_id}: {rec.status.upper()}", lesson_out)
-                                    sc = compute_scorecard(ledger)
-                                    if rec.status == "hit":
-                                        st.success(f"Prediction `{rec.prediction_id}` marked **HIT**! Hit rate: {sc['hit_rate_pct']}%")
-                                    else:
-                                        st.warning(f"Prediction `{rec.prediction_id}` marked **MISS**. Hit rate: {sc['hit_rate_pct']}%")
-                                    break
-                    except MemoryServiceError as exc:
-                        st.error(f"Could not retain post results: {exc}")
+                    store.ensure_bank()
+                    outcome = store.retain_published_post(post_payload, retain_async=False)
+                    db.upsert_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id, posts=[post_payload])
+                    _record_event("post_results", f"{clean_pid} ({clean_ch}, conv={conversions})", outcome)
+                    st.success(f"Retained `{outcome.document_id}` ({outcome.learned_status}) and saved to database.")
 
-        st.markdown("#### Bulk Upload Your Posts / Metrics CSV")
+                    if not selected_pred_label.startswith("(None"):
+                        target_pid = selected_pred_label.split(" | ", 1)[0]
+                        for rec in ledger:
+                            if rec.prediction_id == target_pid:
+                                metric_lookup = {
+                                    "impressions": float(impressions),
+                                    "open_rate": float(open_rate),
+                                    "clicks": float(clicks),
+                                    "engagement_rate": float(eng_rate),
+                                    "conversions": float(conversions),
+                                }
+                                actual_val = metric_lookup.get(rec.metric_name, float(eng_rate))
+                                evaluate_prediction(rec, actual_value=actual_val, linked_post_id=clean_pid, notes=clean_notes)
+                                db.upsert_prediction(workspace_id=ws.workspace_id, owner_user_id=user.user_id, record=rec)
+                                lesson_out = store.retain_lesson(
+                                    prediction_id=rec.prediction_id,
+                                    evaluated_at=rec.evaluated_at or datetime.now(timezone.utc).isoformat(),
+                                    channel=rec.channel,
+                                    topic=rec.topic,
+                                    outcome=rec.status,  # type: ignore[arg-type]
+                                    metric_name=rec.metric_name,
+                                    channel_median=rec.channel_median,
+                                    target_value=rec.target_value,
+                                    actual_value=actual_val,
+                                    lesson_text=rec.lesson or "",
+                                    linked_post_id=clean_pid,
+                                    synthetic=False,
+                                    retain_async=False,
+                                )
+                                _record_event("prediction_eval", f"{rec.prediction_id}: {rec.status.upper()}", lesson_out)
+                                sc = compute_scorecard(ledger)
+                                if rec.status == "hit":
+                                    st.success(f"Prediction `{rec.prediction_id}` marked **HIT**! Hit rate: {sc['hit_rate_pct']}%")
+                                else:
+                                    st.warning(f"Prediction `{rec.prediction_id}` marked **MISS**. Hit rate: {sc['hit_rate_pct']}%")
+                                break
+                except (SecurityValidationError, AuthorizationError, MemoryServiceError) as exc:
+                    st.error(str(exc))
+
+        st.markdown("#### Bulk Upload Your Posts / Metrics CSV (max 2 MB / 1,000 rows)")
         st.download_button(
             "Download Blank CSV Template",
             data=BLANK_POSTS_CSV_TEMPLATE,
@@ -670,13 +709,18 @@ def _render_feedback_and_results_tab(
         csv_kind = st.radio("CSV type", ["Posts + Metrics CSV", "Metrics Update CSV"], horizontal=True)
         uploaded = st.file_uploader("Upload your CSV file", type=["csv"])
         if uploaded is not None:
-            raw_csv = uploaded.getvalue().decode("utf-8", errors="replace")
-            existing_ids = {str(p.get("post_id")) for p in known_posts if p.get("post_id")}
-            if csv_kind.startswith("Posts"):
-                parsed = parse_posts_csv(raw_csv, existing_post_ids=existing_ids)
-            else:
-                parsed = parse_metrics_csv(raw_csv)
+            try:
+                raw_csv = validate_csv_upload(uploaded.getvalue())
+            except SecurityValidationError as exc:
+                st.error(str(exc))
+                return
 
+            existing_ids = {str(p.get("post_id")) for p in known_posts if p.get("post_id")}
+            parsed = (
+                parse_posts_csv(raw_csv, existing_post_ids=existing_ids)
+                if csv_kind.startswith("Posts")
+                else parse_metrics_csv(raw_csv)
+            )
             st.write(
                 f"Parsed CSV -> **Valid:** {len(parsed.valid_rows)} | "
                 f"**Skipped duplicates:** {len(parsed.duplicates)} | "
@@ -693,13 +737,14 @@ def _render_feedback_and_results_tab(
 
             if parsed.valid_rows and st.button("Retain Valid CSV Rows to My Hindsight Bank"):
                 try:
+                    _require_workspace_owner(db, ws.slug, user)
                     store.ensure_bank()
                     if csv_kind.startswith("Posts"):
                         items = [store.build_post_item(row) for row in parsed.valid_rows]
                         res = store.retain_batch(items, retain_async=False)
-                        append_workspace_posts(ws_paths, parsed.valid_rows)
+                        db.upsert_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id, posts=parsed.valid_rows)
                         _record_event("csv_upload", f"Retained {res.items_count} posts from CSV", res)
-                        st.success(f"Retained {res.items_count} valid rows (`{res.learned_status}`) into `{store.bank_id}`.")
+                        st.success(f"Retained {res.items_count} valid rows (`{res.learned_status}`).")
                     else:
                         count = 0
                         for row in parsed.valid_rows:
@@ -720,21 +765,19 @@ def _render_feedback_and_results_tab(
                             )
                             count += 1
                         _record_event("metrics_csv", f"Retained {count} metric updates from CSV")
-                        st.success(f"Retained {count} metric update(s) into `{store.bank_id}`.")
-                except MemoryServiceError as exc:
-                    st.error(f"CSV retain failed: {exc}")
+                        st.success(f"Retained {count} metric update(s).")
+                except (AuthorizationError, MemoryServiceError) as exc:
+                    st.error(str(exc))
 
 
 def _render_scorecard_tab(
+    db: ContentMemoryDB,
+    user: UserAccount,
+    ws: WorkspaceRecord,
     store: ContentMemoryStore,
-    ws_paths: WorkspacePaths,
     known_posts: list[dict[str, Any]],
 ) -> None:
     st.subheader("Self-Scoring Scorecard — Honest Hit Rate Over Time")
-    st.caption(
-        "Medians and prediction hit/miss rates below are computed exclusively from this workspace's own logged posts and evaluations."
-    )
-
     medians = compute_channel_medians(known_posts)
     if medians:
         st.markdown("#### Your Channel Medians (Computed From Your Posts)")
@@ -746,11 +789,16 @@ def _render_scorecard_tab(
         m_cols[1].metric("Email Median Open Rate", f"{em_val}%" if em_val is not None else "no emails yet")
         m_cols[2].metric("Blog Median Conversions", f"{bl_val}" if bl_val is not None else "no blog posts yet")
     else:
-        st.info("No posts logged in this workspace yet. Log or upload your past posts to compute your channel medians.")
+        st.info("No posts logged in this workspace yet.")
 
-    ledger = load_ledger(ws_paths.ledger_path)
+    if ws.profile.is_demo:
+        from contentmemory.predictions import load_ledger
+
+        ledger = load_ledger()
+    else:
+        ledger = db.list_predictions(workspace_id=ws.workspace_id, owner_user_id=user.user_id)
+
     scorecard = compute_scorecard(ledger)
-
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Evaluated Predictions", scorecard["evaluated"])
     k2.metric("Hits", scorecard["hits"])
@@ -765,7 +813,7 @@ def _render_scorecard_tab(
         st.line_chart(df.set_index("step")["cumulative_hit_rate_pct"])
 
     pending = [r for r in ledger if r.status == "pending"]
-    if pending:
+    if pending and not ws.profile.is_demo:
         st.markdown("#### Evaluate a Pending Prediction")
         with st.form("quick_eval_form", clear_on_submit=True):
             chosen_label = st.selectbox(
@@ -777,16 +825,14 @@ def _render_scorecard_tab(
             linked_post = c2.text_input("Linked Post ID (optional)")
             eval_notes = st.text_input("Notes / Why did it hit or miss?")
             if st.form_submit_button("Score & Retain Lesson", type="primary"):
-                pid = chosen_label.split(" | ", 1)[0]
-                for rec in ledger:
-                    if rec.prediction_id == pid:
-                        evaluate_prediction(
-                            rec,
-                            actual_value=float(actual_val),
-                            linked_post_id=linked_post.strip() or None,
-                            notes=eval_notes.strip(),
-                        )
-                        try:
+                try:
+                    _require_workspace_owner(db, ws.slug, user)
+                    clean_linked = validate_post_id(linked_post) if linked_post.strip() else None
+                    clean_notes = validate_text_field(eval_notes, field_name="Evaluation notes", min_len=0, max_len=500) if eval_notes.strip() else ""
+                    pid = chosen_label.split(" | ", 1)[0]
+                    for rec in ledger:
+                        if rec.prediction_id == pid:
+                            evaluate_prediction(rec, actual_value=float(actual_val), linked_post_id=clean_linked, notes=clean_notes)
                             out = store.retain_lesson(
                                 prediction_id=rec.prediction_id,
                                 evaluated_at=rec.evaluated_at or datetime.now(timezone.utc).isoformat(),
@@ -798,16 +844,16 @@ def _render_scorecard_tab(
                                 target_value=rec.target_value,
                                 actual_value=float(actual_val),
                                 lesson_text=rec.lesson or "",
-                                linked_post_id=linked_post.strip() or None,
+                                linked_post_id=clean_linked,
                                 synthetic=False,
                                 retain_async=False,
                             )
-                            save_ledger(ledger, ws_paths.ledger_path)
+                            db.upsert_prediction(workspace_id=ws.workspace_id, owner_user_id=user.user_id, record=rec)
                             _record_event("prediction_eval", f"{rec.prediction_id}: {rec.status.upper()}", out)
                             st.rerun()
-                        except MemoryServiceError as exc:
-                            st.error(f"Could not retain lesson to Hindsight: {exc}")
-                        break
+                            break
+                except (SecurityValidationError, AuthorizationError, MemoryServiceError) as exc:
+                    st.error(str(exc))
 
     st.markdown("#### Your Prediction & Lesson Ledger")
     if not ledger:
@@ -831,22 +877,31 @@ def _render_scorecard_tab(
                         st.warning(rec.lesson)
 
 
-def _render_learned_tab(store: ContentMemoryStore) -> None:
+def _render_learned_tab(
+    db: ContentMemoryDB, user: UserAccount, ws: WorkspaceRecord, store: ContentMemoryStore
+) -> None:
     st.subheader(f"What I've Learned (`{store.bank_id}`)")
-    st.caption(
-        "Mental models synthesize asynchronously from your workspace's Hindsight memories. "
-        "Status badges reflect true server readiness."
-    )
+    st.caption("Mental models synthesize asynchronously from your workspace's Hindsight memories.")
 
     c1, c2 = st.columns([1, 1])
     if c1.button("Refresh Mental Models", type="primary"):
         try:
+            if not ws.profile.is_demo:
+                _require_workspace_owner(db, ws.slug, user)
+            else:
+                _require_admin(user)
+            db.check_and_record_rate_limit(
+                actor_key=user.user_id,
+                action="mental_model_refresh",
+                max_attempts=6,
+                window_seconds=600,
+            )
             op_map = store.refresh_mental_models(mode="full")
             for mm_id, op_id in op_map.items():
                 st.session_state.pending_ops[op_id] = f"refresh:{mm_id}"
-            st.info(f"Queued {len(op_map)} background refresh operation(s). Click 'Check Background Jobs' to poll status.")
-        except MemoryServiceError as exc:
-            st.error(f"Failed to queue refresh: {exc}")
+            st.info(f"Queued {len(op_map)} background refresh operation(s).")
+        except (AuthorizationError, RateLimitExceededError, MemoryServiceError) as exc:
+            st.error(str(exc))
 
     if c2.button("Check Background Jobs"):
         if not st.session_state.pending_ops:
@@ -873,7 +928,7 @@ def _render_learned_tab(store: ContentMemoryStore) -> None:
         return
 
     if not states:
-        st.info("No mental models built for this workspace yet. Retain your brand profile or posts first.")
+        st.info("No mental models built yet. Retain your brand profile or posts first.")
     else:
         for mm in states:
             badge = {
@@ -882,15 +937,12 @@ def _render_learned_tab(store: ContentMemoryStore) -> None:
                 "pending_initial_build": "PENDING INITIAL BUILD",
                 "refresh_failed": "REFRESH FAILED",
             }[mm.status]
-            title = f"{mm.name} (`{mm.id}`) — [{badge}]"
-            with st.expander(title, expanded=(mm.id in {"what-performs", "brand-voice"} and bool(mm.content))):
-                st.caption(
-                    f"Last refreshed: `{mm.last_refreshed_at or 'never'}` | Stale flag: `{mm.is_stale}`"
-                )
+            with st.expander(f"{mm.name} (`{mm.id}`) — [{badge}]", expanded=(mm.id in {"what-performs", "brand-voice"} and bool(mm.content))):
+                st.caption(f"Last refreshed: `{mm.last_refreshed_at or 'never'}` | Stale flag: `{mm.is_stale}`")
                 if mm.content:
                     st.markdown(mm.content)
                 else:
-                    st.info("No synthesized content yet (retain brand profile/posts and refresh mental models).")
+                    st.info("No synthesized content yet.")
 
     st.divider()
     col_a, col_b = st.columns(2)
@@ -913,144 +965,181 @@ def _render_learned_tab(store: ContentMemoryStore) -> None:
             st.error(f"Could not load document list: {exc}")
 
 
-def _render_health_tab(settings: Settings, store: ContentMemoryStore) -> None:
-    st.subheader("Workspace Bank & Active Directives")
-    st.write(f"- **Hindsight URL:** `{settings.hindsight_api_url}`")
-    st.write(f"- **Your Bank ID:** `{settings.bank_id}`")
+def _render_admin_tab(
+    db: ContentMemoryDB, user: UserAccount, settings: Settings, store: ContentMemoryStore
+) -> None:
+    _require_admin(user)
+    st.subheader("Admin Controls — Bank Operations & Database Backups")
+    st.write(f"- **Active Bank ID:** `{settings.bank_id}`")
     st.write(f"- **Groq Model:** `{settings.groq_model}`")
 
-    if st.button("Provision / Re-sync Bank Template"):
+    c1, c2 = st.columns(2)
+    if c1.button("Provision / Re-sync Bank Template"):
         try:
+            _require_admin(user)
             info = store.ensure_bank()
             st.success(f"Bank template synced: {info}")
-        except MemoryServiceError as exc:
-            st.error(f"Bank sync failed: {exc}")
+        except (AuthorizationError, MemoryServiceError) as exc:
+            st.error(str(exc))
+
+    if c2.button("Create & Verify Database Backup"):
+        try:
+            _require_admin(user)
+            bkp_path = create_sqlite_backup(db_path=db.db_path)
+            res = verify_backup_restore(bkp_path, source_db_path=db.db_path)
+            if res.integrity_ok:
+                st.success(
+                    f"Backup created & restore verified (`{bkp_path.name}`) — "
+                    f"integrity=OK, counts={res.restored_counts}"
+                )
+            else:
+                st.error(f"Backup restore verification failed: {res}")
+        except Exception as exc:
+            st.error(f"Backup failed: {exc}")
 
     try:
         directives = store.list_directives()
         st.markdown("#### Active Hindsight Directives")
-        if not directives:
-            st.info("Provision your bank first to activate the 4 strategist directives.")
         for d in directives:
             st.write(f"- **{d['name']}** (priority={d['priority']}, active={d['is_active']}): {d['content']}")
     except MemoryServiceError as exc:
         st.error(f"Could not load directives: {exc}")
 
 
-def _render_workspace_sidebar(base_settings: Settings) -> WorkspacePaths | None:
+def _render_workspace_sidebar(
+    db: ContentMemoryDB, user: UserAccount, base_settings: Settings
+) -> WorkspaceRecord | None:
     with st.sidebar:
-        st.header("Your Workspace")
-        st.caption("Each user gets an isolated Hindsight memory bank and personal dataset.")
+        st.write(f"**Signed in:** `{user.username}` ({user.role})")
+        if st.button("Sign Out"):
+            st.session_state.auth_user_id = ""
+            st.session_state.active_workspace_slug = ""
+            st.session_state.demo_mode = False
+            _reset_workspace_session()
+            st.rerun()
 
-        existing = list_user_workspaces()
-        if existing:
-            selected_existing = st.selectbox(
-                "Switch existing user workspace",
-                ["(select workspace)"] + existing,
-                index=(existing.index(st.session_state.active_workspace) + 1)
-                if st.session_state.active_workspace in existing
-                else 0,
+        st.divider()
+        st.header("Your Workspaces")
+        owned = db.list_owned_workspaces(user.user_id)
+        owned_slugs = [w.slug for w in owned]
+        if owned_slugs:
+            idx = (
+                owned_slugs.index(st.session_state.active_workspace_slug) + 1
+                if st.session_state.active_workspace_slug in owned_slugs
+                else 0
             )
-            if (
-                selected_existing != "(select workspace)"
-                and selected_existing != st.session_state.active_workspace
-            ):
-                st.session_state.active_workspace = selected_existing
+            chosen = st.selectbox("Switch your workspace", ["(select workspace)"] + owned_slugs, index=idx)
+            if chosen != "(select workspace)" and chosen != st.session_state.active_workspace_slug:
+                st.session_state.active_workspace_slug = chosen
                 st.session_state.demo_mode = False
-                st.query_params["workspace"] = selected_existing
                 _reset_workspace_session()
                 st.rerun()
 
         with st.form("create_or_open_ws_form"):
-            raw_slug = st.text_input(
-                "Create or open workspace ID",
-                placeholder="e.g., yugender-brand or acme-saas",
-            )
+            raw_slug = st.text_input("Create or open workspace", placeholder="e.g., acme-saas")
             if st.form_submit_button("Start / Open My Workspace", type="primary"):
-                if not raw_slug.strip():
-                    st.error("Enter a workspace or brand name.")
-                else:
-                    slug = slugify_workspace(raw_slug)
-                    paths = ensure_workspace_initialized(slug)
+                try:
+                    ws = db.create_or_open_owned_workspace(slug=raw_slug, owner_user_id=user.user_id)
                     try:
-                        ws_store = ContentMemoryStore(replace(base_settings, bank_id=paths.bank_id))
+                        ws_store = ContentMemoryStore(replace(base_settings, bank_id=ws.bank_id))
                         ws_store.ensure_bank()
                     except MemoryServiceError as exc:
-                        st.warning(f"Workspace created locally; Hindsight sync pending: {exc}")
-                    st.session_state.active_workspace = slug
+                        st.warning(f"Workspace created; Hindsight sync warning: {exc}")
+                    st.session_state.active_workspace_slug = ws.slug
                     st.session_state.demo_mode = False
-                    st.query_params["workspace"] = slug
                     _reset_workspace_session()
                     st.rerun()
+                except (SecurityValidationError, RateLimitExceededError) as exc:
+                    st.error(str(exc))
 
-        st.divider()
-        demo_toggle = st.checkbox(
-            "Preview sample FlowDesk showcase",
-            value=st.session_state.demo_mode,
-            help="Optional read-only showcase with 6 months of synthetic FlowDesk data. Leave off to use only your own data.",
-        )
-        if demo_toggle != st.session_state.demo_mode:
-            st.session_state.demo_mode = demo_toggle
-            _reset_workspace_session()
-            st.rerun()
+        if user.role == "admin":
+            st.divider()
+            demo_toggle = st.checkbox(
+                "Admin: Preview FlowDesk Demo Showcase",
+                value=st.session_state.demo_mode,
+            )
+            if demo_toggle != st.session_state.demo_mode:
+                st.session_state.demo_mode = demo_toggle
+                _reset_workspace_session()
+                st.rerun()
 
-        if st.session_state.demo_mode:
-            return get_workspace_paths("flowdesk-demo", is_demo=True)
-        if st.session_state.active_workspace:
-            return ensure_workspace_initialized(st.session_state.active_workspace)
+        if st.session_state.demo_mode and user.role == "admin":
+            demo_paths = get_workspace_paths("flowdesk-demo", is_demo=True)
+            demo_profile = load_workspace_profile(demo_paths)
+            return WorkspaceRecord(
+                workspace_id="demo-flowdesk",
+                slug="flowdesk-demo",
+                owner_user_id=user.user_id,
+                bank_id=demo_paths.bank_id,
+                profile=demo_profile,
+            )
+
+        if st.session_state.active_workspace_slug:
+            try:
+                return db.get_owned_workspace(
+                    slug=st.session_state.active_workspace_slug,
+                    owner_user_id=user.user_id,
+                )
+            except AuthorizationError as exc:
+                st.error(str(exc))
+                st.session_state.active_workspace_slug = ""
         return None
 
 
 def main() -> None:
     _init_session_state()
     base_settings = load_settings()
+    db = _get_db()
 
     st.title("ContentMemory — Personal Content Strategy Agent")
-    st.caption("Isolated per-user Hindsight memory bank · Groq (`openai/gpt-oss-120b`)")
+    st.caption("Authenticated, per-user Hindsight memory · Groq (`openai/gpt-oss-120b`)")
 
-    ws_paths = _render_workspace_sidebar(base_settings)
-    if ws_paths is None:
-        st.info(
-            "Welcome! Enter your own **Workspace / Brand ID** in the left sidebar (or below) to start with a "
-            "**clean, private Hindsight memory bank** containing only your own data."
-        )
+    user = _render_auth_gate(db)
+    if user is None:
+        return
+
+    ws = _render_workspace_sidebar(db, user, base_settings)
+    if ws is None:
+        st.info("Create or select one of your own workspaces in the sidebar (or below) to begin.")
         with st.form("landing_ws_form"):
-            new_ws = st.text_input(
-                "Enter your name or brand workspace ID",
-                placeholder="e.g., alex-marketing or nova-cloud",
-            )
+            new_ws = st.text_input("Workspace / Brand ID", placeholder="e.g., nova-cloud")
             if st.form_submit_button("Create My Private Workspace", type="primary"):
-                if not new_ws.strip():
-                    st.error("Please enter a workspace or brand name.")
-                else:
-                    slug = slugify_workspace(new_ws)
-                    paths = ensure_workspace_initialized(slug)
+                try:
+                    ws_rec = db.create_or_open_owned_workspace(slug=new_ws, owner_user_id=user.user_id)
                     try:
-                        ws_store = ContentMemoryStore(replace(base_settings, bank_id=paths.bank_id))
+                        ws_store = ContentMemoryStore(replace(base_settings, bank_id=ws_rec.bank_id))
                         ws_store.ensure_bank()
                     except MemoryServiceError as exc:
-                        st.warning(f"Workspace initialized locally; Hindsight sync warning: {exc}")
-                    st.session_state.active_workspace = slug
+                        st.warning(f"Workspace initialized; Hindsight sync warning: {exc}")
+                    st.session_state.active_workspace_slug = ws_rec.slug
                     st.session_state.demo_mode = False
-                    st.query_params["workspace"] = slug
                     _reset_workspace_session()
                     st.rerun()
+                except (SecurityValidationError, RateLimitExceededError) as exc:
+                    st.error(str(exc))
         return
 
-    ws_settings, store, agent, init_err = _build_runtime(base_settings, ws_paths)
-    if init_err or store is None or agent is None:
-        st.error(f"Startup configuration error: {init_err}")
-        st.info("Verify `.env` contains `HINDSIGHT_API_URL`, `HINDSIGHT_API_KEY`, `GROQ_API_KEY`, and `GROQ_MODEL=openai/gpt-oss-120b`.")
-        return
+    ws_settings = replace(base_settings, bank_id=ws.bank_id)
+    try:
+        store = ContentMemoryStore(ws_settings)
+        if ws.profile.is_demo:
+            demo_paths = get_workspace_paths("flowdesk-demo", is_demo=True)
+            known_posts = load_workspace_posts(demo_paths)
+            posts_provider = lambda: load_workspace_posts(demo_paths)  # noqa: E731
+        else:
+            known_posts = db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)
+            posts_provider = lambda: db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)  # noqa: E731
 
-    profile = load_workspace_profile(ws_paths)
-    known_posts = load_workspace_posts(ws_paths)
+        agent = ContentMemoryAgent(ws_settings, store=store, posts_provider=posts_provider)
+    except (MemoryServiceError, AgentConfigurationError) as exc:
+        st.error(f"Startup configuration error: {exc}")
+        return
 
     with st.sidebar:
         st.divider()
-        st.write(f"**Active Workspace:** `{ws_paths.slug}`")
-        st.write(f"**Hindsight Bank:** `{ws_paths.bank_id}`")
-        st.write(f"**Brand:** {profile.company_name or '(not set yet)'}")
+        st.write(f"**Workspace:** `{ws.slug}`")
+        st.write(f"**Hindsight Bank:** `{ws.bank_id}`")
+        st.write(f"**Brand:** {ws.profile.company_name or '(not set yet)'}")
         st.write(f"**Your Logged Posts:** `{len(known_posts)}`")
         try:
             docs_meta = store.list_documents_summary(limit=5)
@@ -1060,35 +1149,33 @@ def main() -> None:
         if st.session_state.pending_ops:
             st.warning(f"Pending background jobs: {len(st.session_state.pending_ops)}")
 
-    if profile.is_demo:
-        st.warning("Viewing the optional FlowDesk sample showcase (`flowdesk-content-memory`). Uncheck 'Preview sample FlowDesk showcase' in the sidebar to return to your private workspace.")
+    tab_names = [
+        "Planner & Drafts (OFF vs ON)",
+        "Brand Setup (Your Info)",
+        "Feedback & Log Results",
+        "Self-Scorecard (Hit / Miss)",
+        "What I've Learned",
+    ]
+    if user.role == "admin":
+        tab_names.append("Admin: Health & Backups")
 
-    tab_planner, tab_setup, tab_feedback, tab_scorecard, tab_learned, tab_health = st.tabs(
-        [
-            "Planner & Drafts (OFF vs ON)",
-            "Brand Setup (Your Info)",
-            "Feedback & Log Results",
-            "Self-Scorecard (Hit / Miss)",
-            "What I've Learned",
-            "Bank Health & Directives",
-        ]
-    )
-
-    with tab_planner:
-        _render_planner_tab(store, agent, ws_paths, known_posts, profile)
-    with tab_setup:
-        if profile.is_demo:
-            st.info("Switch to your own workspace in the sidebar to edit your personal brand profile.")
+    tabs = st.tabs(tab_names)
+    with tabs[0]:
+        _render_planner_tab(db, user, ws, store, agent, known_posts)
+    with tabs[1]:
+        if ws.profile.is_demo:
+            st.info("Switch to your own workspace to edit your personal brand profile.")
         else:
-            _render_brand_profile_form(store, ws_paths, profile, key_prefix="tab_setup")
-    with tab_feedback:
-        _render_feedback_and_results_tab(store, ws_paths, known_posts, profile)
-    with tab_scorecard:
-        _render_scorecard_tab(store, ws_paths, known_posts)
-    with tab_learned:
-        _render_learned_tab(store)
-    with tab_health:
-        _render_health_tab(ws_settings, store)
+            _render_brand_profile_form(db, user, ws, store)
+    with tabs[2]:
+        _render_feedback_and_results_tab(db, user, ws, store, known_posts)
+    with tabs[3]:
+        _render_scorecard_tab(db, user, ws, store, known_posts)
+    with tabs[4]:
+        _render_learned_tab(db, user, ws, store)
+    if user.role == "admin":
+        with tabs[5]:
+            _render_admin_tab(db, user, ws_settings, store)
 
 
 if __name__ == "__main__":

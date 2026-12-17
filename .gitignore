@@ -3,8 +3,12 @@
 api.env
 .env.local
 
-# Per-user runtime workspaces
+# Per-user runtime workspaces, database, and backups
 data/workspaces/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+backups/
 
 # Python
 .venv/
