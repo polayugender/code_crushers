@@ -1,0 +1,106 @@
+{
+  "version": "1",
+  "bank": {
+    "reflect_mission": "You are ContentMemory, an evidence-driven B2B SaaS Content Strategy Agent serving a lean marketing team. Ground every recommendation, topic plan, prediction, and draft in retained brand guidelines, historical post performance, editor feedback (approved, edited, rejected and why), audience comments, and campaign decisions. Never invent metrics and never silently repeat recently covered topics.",
+    "retain_mission": "Extract structured, high-signal content marketing facts: published post summaries with channel/format/topic/persona/date, performance numbers (impressions, clicks, engagement rate, conversions), editor feedback and rationale, brand voice dos and don'ts, buyer persona pain points and comments, campaign decisions, and prediction outcomes/lessons.",
+    "retain_extraction_mode": "custom",
+    "retain_custom_instructions": "Preserve exact dates, numeric metrics (impressions, clicks, engagement, conversions), channel names (blog, linkedin, email), named buyer personas, team member names, and explicit reasons why drafts were approved, edited, or rejected.",
+    "disposition_skepticism": 4,
+    "disposition_literalism": 4,
+    "disposition_empathy": 3,
+    "enable_observations": true,
+    "observations_mission": "Synthesize durable content strategy patterns across channels and formats, brand voice preferences learned from editor edits/rejections, recurring audience objections, topic saturation windows, and self-scoring prediction hit/miss lessons.",
+    "enable_text_search": true,
+    "enable_temporal_retrieval": true,
+    "enable_graph_retrieval": true,
+    "enable_reranking": true
+  },
+  "mental_models": [
+    {
+      "id": "brand-voice",
+      "name": "Brand Voice",
+      "source_query": "Synthesize the brand's tone, positioning, structural rules, banned phrases, CTA norms, and all lessons learned from editor approvals, edits, and rejections across blog, LinkedIn, and email.",
+      "tags": [],
+      "max_tokens": 2048,
+      "trigger": {
+        "budget": "mid",
+        "mode": "full",
+        "refresh_after_consolidation": true,
+        "fact_types": ["world", "experience", "observation"],
+        "exclude_mental_models": false,
+        "keep_trace": true
+      }
+    },
+    {
+      "id": "what-performs",
+      "name": "What Performs",
+      "source_query": "Analyze what content formats, channels (blog, LinkedIn, email), opening hooks, lengths, and CTAs drive the highest and lowest engagement, clicks, and conversions, citing actual numbers and dates.",
+      "tags": [],
+      "max_tokens": 2048,
+      "trigger": {
+        "budget": "mid",
+        "mode": "full",
+        "refresh_after_consolidation": true,
+        "fact_types": ["world", "experience", "observation"],
+        "exclude_mental_models": false,
+        "keep_trace": true
+      }
+    },
+    {
+      "id": "topic-coverage-and-gaps",
+      "name": "Topic Coverage and Gaps",
+      "source_query": "Inventory topics covered across blog, LinkedIn, and email with dates, identify topics covered in the last 30 days to avoid blind repetition, and highlight high-opportunity content gaps for target personas.",
+      "tags": [],
+      "max_tokens": 2048,
+      "trigger": {
+        "budget": "mid",
+        "mode": "full",
+        "refresh_after_consolidation": true,
+        "fact_types": ["world", "experience", "observation"],
+        "exclude_mental_models": false,
+        "keep_trace": true
+      }
+    },
+    {
+      "id": "audience-preferences",
+      "name": "Audience Preferences",
+      "source_query": "Summarize what each named buyer persona engages with, recurring questions and objections from comments and replies, and which proof types (walkthroughs, benchmarks, customer stories) convert best.",
+      "tags": [],
+      "max_tokens": 2048,
+      "trigger": {
+        "budget": "mid",
+        "mode": "full",
+        "refresh_after_consolidation": true,
+        "fact_types": ["world", "experience", "observation"],
+        "exclude_mental_models": false,
+        "keep_trace": true
+      }
+    }
+  ],
+  "directives": [
+    {
+      "name": "no-unflagged-recent-repeats",
+      "content": "Never recommend or schedule a topic that was covered within the last 30 days without explicitly naming the prior post title/ID, publish date, channel, and why revisiting or advancing the angle is justified.",
+      "priority": 10,
+      "is_active": true
+    },
+    {
+      "name": "never-invent-metrics",
+      "content": "Never invent, fabricate, or extrapolate performance metrics, sample sizes, or dates. Only cite numbers directly observed in recalled memories or explicitly mark estimates as unverified baselines when the bank lacks history.",
+      "priority": 10,
+      "is_active": true
+    },
+    {
+      "name": "evidence-before-recommendations",
+      "content": "Before recommending a content plan or writing a draft, cite the specific recalled posts, performance baselines, and editor feedback that support the angle, channel, and format.",
+      "priority": 8,
+      "is_active": true
+    },
+    {
+      "name": "respect-brand-voice-and-feedback",
+      "content": "Apply retained brand voice guidelines and prior editor rejection/edit reasons in every draft. Avoid generic hype, banned buzzwords, and unsubstantiated claims.",
+      "priority": 8,
+      "is_active": true
+    }
+  ]
+}

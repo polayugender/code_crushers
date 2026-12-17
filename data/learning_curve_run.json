@@ -1,0 +1,114 @@
+{
+  "generated_at": "2026-12-17T15:12:42.637321+00:00",
+  "query": "Plan next week's LinkedIn posts to get more demo sign-ups.",
+  "model": "openai/gpt-oss-120b",
+  "stages": [
+    {
+      "stage": "Interaction 1 (Empty Bank \u2014 0 Memories)",
+      "bank_id": "flowdesk-demo-stage1",
+      "mode": "empty_bank_baseline",
+      "empty_bank": true,
+      "recalled_count": 0,
+      "mental_models_used": [],
+      "warnings": [
+        "Memory bank 'flowdesk-demo-stage1' is currently empty (0 retained documents). Providing baseline advice without brand history."
+      ],
+      "recalled_preview": [],
+      "answer": "**Current Situation**  \n- The brand memory bank is **EMPTY** \u2013 there are no retained posts, brand\u2011voice rules, or feedback to draw from.  \n- Because we have no historical performance data, we must rely on industry benchmarks and best\u2011practice principles for LinkedIn B2B SaaS content.\n\n---\n\n## Baseline LinkedIn Content Plan \u2013 Goal: More Demo Sign\u2011Ups\n\n| # | Format | Topic / Angle | Target Persona | Evidence (Industry) | Recent\u2011Topic Check | Prediction |\n|---|--------|---------------|----------------|----------------------|--------------------|------------|\n| 1 | Short carousel (3\u20115 slides) | \u201c3\u202fquick wins to cut SaaS onboarding time by\u202fX\u202f%\u201d \u2013 includes a CTA to book a live demo | SaaS Operations Managers (mid\u2011size firms) | Studies show carousel posts boost average LinkedIn engagement\u202f\u2248\u202f2\u00d7 vs. single\u2011image posts (LinkedIn Business, 2023). | No prior post on onboarding speed in the last 30\u202fdays (bank empty). | Engagement\u202f>\u202fLinkedIn median engagement_rate for carousel posts (\u2248\u202f0.55\u202f%). |\n| 2 | Single\u2011image + short copy | Customer\u2011success story: \u201cHow\u202f[Company\u202fA]\u202freduced churn by\u202fY\u202f% after a 15\u2011minute demo\u201d \u2013 CTA to schedule your own demo | VP of Customer Success | Case\u2011study posts generate 30\u202f% higher click\u2011through to landing pages (HubSpot B2B Survey\u202f2022). | No duplicate topic in last 30\u202fdays. | Engagement\u202f>\u202fLinkedIn median for image posts (\u2248\u202f0.45\u202f%). |\n| 3 | Video (30\u2011sec) | \u201cLive demo preview: see the dashboard that saves teams 5\u202fhours/week\u201d \u2013 end screen with demo\u2011booking link | Product Managers & Team Leads | Video posts on LinkedIn achieve 3\u00d7 higher comment rates (LinkedIn Marketing Solutions, 2023). | No recent video on product demo. | Engagement\u202f>\u202fLinkedIn median for video posts (\u2248\u202f0.70\u202f%). |\n\n**Key Tactical Elements (baseline)**  \n- **Hook first:** Start each post with a quantifiable benefit (e.g., \u201ccut onboarding time by\u202fX\u202f%\u201d). Use placeholders (`[X%]`) where you\u2019ll insert actual numbers once you have product data.  \n- **Clear CTA:** Every post ends with a direct \u201cBook a 15\u2011minute demo\u201d link or button.  \n- **Visuals:** Use high\u2011contrast brand colors (even if not yet defined, pick a consistent palette) and include the demo\u2011booking URL in the image overlay.  \n- **Posting cadence:** One post per weekday (Mon\u2011Wed) to keep momentum without overwhelming the audience.  \n- **Hashtags:** #SaaS, #ProductDemo, #CustomerSuccess, plus one industry\u2011specific tag (e.g., #FinTech).  \n\n---\n\n### Prediction (falsifiable)\n\nWe will compare each post\u2019s **engagement_rate** (likes\u202f+\u202fcomments\u202f+\u202fshares\u202f\u00f7\u202fimpressions) against the LinkedIn median for that format. Success is defined as **exceeding the median** for the respective post type.\n\n```json\n{\n  \"channel\": \"LinkedIn\",\n  \"format\": \"carousel | image | video\",\n  \"topic\": \"quick wins for onboarding; churn reduction case study; demo preview\",\n  \"persona\": \"SaaS Operations Manager; VP of Customer Success; Product Manager\",\n  \"title_or_angle\": \"3 quick wins to cut SaaS onboarding time; How Company A reduced churn; Live demo preview\",\n  \"metric_name\": \"engagement_rate\",\n  \"target_value\": \"above LinkedIn median for the specific format (carousel \u22480.55%, image \u22480.45%, video \u22480.70%)\",\n  \"statement\": \"Each post will achieve an engagement_rate higher than the LinkedIn median for its format, indicating stronger audience interest and a higher likelihood of demo sign\u2011ups.\"\n}\n```\n\n---\n\n**[Baseline \u2014 No Brand History Yet] Advice**  \n- **Gather data** after the first week: capture impressions, clicks on the demo link, and actual demo sign\u2011up counts.  \n- **Iterate** the placeholders (`[X%]`, `[Y%]`)"
+    },
+    {
+      "stage": "Interaction 5 (Brand Voice + 4 Editor Feedback Items)",
+      "bank_id": "flowdesk-demo-stage5",
+      "mode": "memory_tool_flow",
+      "empty_bank": false,
+      "recalled_count": 13,
+      "mental_models_used": [
+        "brand-voice",
+        "audience-preferences",
+        "topic-coverage-and-gaps",
+        "what-performs"
+      ],
+      "warnings": [],
+      "recalled_preview": [
+        {
+          "document_id": null,
+          "type": "observation",
+          "date": "",
+          "text": "FlowDesk utilizes blog, LinkedIn, and email as its active marketing channels to drive qualified demo sign-ups."
+        },
+        {
+          "document_id": "brand-guide-flowdesk-core",
+          "type": "world",
+          "date": "",
+          "text": "FlowDesk utilizes blog, LinkedIn, and email as its active marketing channels to drive qualified demo sign-ups. | Involving: FlowDesk"
+        },
+        {
+          "document_id": "brand-guide-flowdesk-core",
+          "type": "world",
+          "date": "",
+          "text": "FlowDesk brand voice guidelines require content to be clear, friendly, and practical, written from the perspective of a peer with support queue experience, while avoiding vague CTAs like 'Learn more'. | Involving: FlowDe"
+        },
+        {
+          "document_id": null,
+          "type": "observation",
+          "date": "",
+          "text": "FlowDesk brand voice guidelines require content to be clear, friendly, and practical, written from the perspective of a peer with support queue experience, while avoiding vague CTAs like 'Learn more'."
+        },
+        {
+          "document_id": null,
+          "type": "observation",
+          "date": "",
+          "text": "FlowDesk prohibits the use of buzzwords such as 'game-changer', 'revolutionary', 'hyper-competitive landscape', 'unlock synergies', 'supercharge your AI journey', 'next-gen paradigm', and 'thrilled to announce'."
+        }
+      ],
+      "answer": "**Next\u2011Week LinkedIn Plan \u2013 Goal: Drive Qualified Demo Sign\u2011Ups**\n\n| Day | Format | Topic (Angle) | Target Persona | Evidence & Voice Rules Applied | Recent\u2011Topic Check |\n|-----|--------|---------------|----------------|--------------------------------|--------------------|\n| Mon | Carousel (5\u2011slide) | *\u201cWhen response time slips from 2\u202fh to 6\u202fh, churn risk spikes \u2013 here\u2019s the exact math and a quick fix.\u201d* | Support Manager (Priya) \u2013 runs a 20\u2011agent queue | Uses concrete operational data (response\u2011time \u2192 churn link) \u2192 aligns with brand\u2011voice rule \u201cclear, friendly, practical, peer perspective.\u201d No buzzwords. CTA: \u201cBook a demo to see our SLA\u2011alert in action \u2192\u202f[link]\u201d. | Ticket\u2011response\u2011time was last covered\u202fJuly\u202f2026; this post adds fresh churn\u2011impact numbers and a step\u2011by\u2011step fix, so it is a **new angle**. |\n| Wed | Short video (30\u202fs) + caption | *\u201cLive demo of collision detection saving 2\u202fhrs of duplicate work per day.\u201d* | Support Lead (Priya) \u2013 focused on queue efficiency | Demonstrates a specific product feature (collision detection) with a measurable benefit (2\u202fhrs saved). Voice stays \u201cpractical peer\u201d and CTA is specific: \u201cIf your team faces duplicate tickets, schedule a live demo \u2192\u202f[link]\u201d. | Support\u2011automation was last covered\u202fJune\u202f2026; this video shows a **different feature** (collision detection) and a fresh quantitative benefit, satisfying the repeat\u2011check. |\n| Fri | Text post with poll | *\u201cWhat\u2019s your biggest bottleneck when replying to refund requests?\u201d* (options:\u202fA)\u202fSlow SLA alerts\u202fB)\u202fManual routing\u202fC)\u202fLack of templates\u202fD)\u202fOther) \u2013 follow\u2011up comment invites demo sign\u2011up. | Founder/Operations Lead (Arjun) \u2013 cares about revenue\u2011retention | Starts with a direct question, gathers audience data, then in the comment thread offers a demo link tailored to the selected bottleneck. Voice remains \u201cpeer\u2011to\u2011peer\u201d and avoids vague CTAs. | Customer\u2011retention was last addressed\u202fJuly\u202f2026; the poll explores a **new sub\u2011topic** (refund\u2011request workflow) rather than repeating the same angle. |\n\n### Falsifiable Prediction\n- **Metric:** LinkedIn *engagement_rate* (likes\u202f+\u202fcomments\u202f+\u202fshares \u00f7 impressions).  \n- **Prediction:** The carousel on Monday will achieve an engagement_rate **above the channel median** (i.e., higher than the baseline for FlowDesk\u2019s LinkedIn posts once any are recorded).  \n\n---\n\n```json\n{\n  \"channel\": \"linkedin\",\n  \"format\": \"carousel\",\n  \"topic\": \"response\u2011time \u2194 churn impact + quick fix\",\n  \"persona\": \"Support Manager (Priya)\",\n  \"title_or_angle\": \"When response time slips from 2\u202fh to 6\u202fh, churn risk spikes \u2013 here\u2019s the exact math and a quick fix\",\n  \"metric_name\": \"engagement_rate\",\n  \"target_value\": \"[above median]\",\n  \"statement\": \"Monday\u2019s carousel will outperform the LinkedIn engagement median for FlowDesk.\"\n}\n```"
+    },
+    {
+      "stage": "Interaction 20 (Full 6-Month History, Decisions & Lessons)",
+      "bank_id": "flowdesk-content-memory",
+      "mode": "memory_tool_flow",
+      "empty_bank": false,
+      "recalled_count": 224,
+      "mental_models_used": [
+        "what-performs",
+        "audience-preferences",
+        "brand-voice",
+        "topic-coverage-and-gaps"
+      ],
+      "warnings": [],
+      "recalled_preview": [
+        {
+          "document_id": null,
+          "type": "observation",
+          "date": "2026-11-18",
+          "text": "The LinkedIn post (fd-sample-002) achieved 1920 impressions, 38 clicks, a 1.3% engagement rate, and 1 demo signup on 2026-11-18."
+        },
+        {
+          "document_id": null,
+          "type": "observation",
+          "date": "2026-12-09",
+          "text": "The LinkedIn post achieved 6,840 impressions, 312 clicks, a 4.9% engagement rate, and 9 demo sign-ups on 2026-12-09."
+        },
+        {
+          "document_id": "post-fd-075",
+          "type": "world",
+          "date": "2026-11-30",
+          "text": "The LinkedIn post (fd-075) achieved 4161 impressions, 105 clicks, a 2.97% engagement rate, and 4 demo signups. | When: 2026-11-30 | Where: linkedin"
+        },
+        {
+          "document_id": "post-fd-071",
+          "type": "world",
+          "date": "2026-11-17",
+          "text": "The LinkedIn post (fd-071) achieved 2344 impressions, 32 clicks, a 1.48% engagement rate, and 1 demo signup. | When: 2026-11-17 | Where: LinkedIn"
+        },
+        {
+          "document_id": "post-fd-sample-002",
+          "type": "world",
+          "date": "2026-11-18",
+          "text": "The LinkedIn post (fd-sample-002) achieved 1920 impressions, 38 clicks, a 1.3% engagement rate, and 1 demo signup. | When: 2026-11-18 | Where: LinkedIn"
+        }
+      ],
+      "answer": "**LinkedIn\u202fWeekly Plan \u2013 Goal: Drive More Demo Sign\u2011ups**  \n\n| Day | Format | Topic (Angle) | Target Persona | Evidence & Why It Works | 30\u2011day Repeat Check |\n|-----|--------|---------------|----------------|------------------------|----------------------|\n| Mon | **How\u2011to (3\u2011step checklist)** | *\u201cThe 3\u2011stage triage blueprint that cuts escalation time by\u202f\u2248\u202f30\u202f%\u201d* | Priya \u2013 Support Manager (5\u201150\u202fperson team) | \u2022 Top\u2011performing how\u2011to posts (fd\u2011078\u202f\u2192\u202f5,247\u202fimpressions,\u202f9\u202fdemo sign\u2011ups; fd\u2011080\u202f\u2192\u202f5,840\u202fimpressions,\u202f9\u202fdemo sign\u2011ups) proved the 3\u2011step checklist + concrete metric hook drives demo requests. <br>\u2022 Feedback\u202ffb\u2011027 approved a similar \u201c15\u2011minute backlog sweep\u201d checklist, confirming the format\u2019s editorial fit. | No escalation\u2011management post in the last\u202f30\u202fdays. |\n| Wed | **Opinion/Contrarian Teardown** | *\u201cWhy forcing every ticket through a single \u201cfirst\u2011reply SLA\u201d actually hurts CSAT\u201d* | Arjun \u2013 Founder/CEO of a 5\u201150\u202fperson SaaS | \u2022 Teardown style (fb\u2011013) on auto\u2011closing tickets generated 5\u202fdemo sign\u2011ups with a 4.78\u202f% engagement rate. <br>\u2022 Contrarian hook + hard metric (e.g., \u201cCSAT drops\u202f12\u202fpts when first\u2011reply SLA <\u202f5\u202fmin\u201d) creates urgency and prompts demo clicks. | No \u201cfirst\u2011reply SLA\u201d or \u201cSLA\u2011only\u201d teardown in the last\u202f30\u202fdays (last SLA\u2011related post was ticket\u2011response\u2011time how\u2011to on\u202f12\u201115). |\n| Fri | **Case\u2011study Snapshot** | *\u201cHow a 7\u2011person support team turned 15\u202f% of chat logs into knowledge\u2011base articles in 15\u202fmin \u2192 20\u202f% fewer tickets\u201d* | Maya \u2013 Customer\u2011Success Lead | \u2022 Case\u2011study format (approved feedback\u202ffb\u2011027) shows real\u2011world results, a proven driver of demo interest. <br>\u2022 Prior case\u2011study on ticket\u2011response\u2011time (fd\u2011080) delivered 9 demo sign\u2011ups; we replicate the structure with a new operational focus. | No knowledge\u2011base or chat\u2011log conversion content in the last\u202f30\u202fdays. |\n\n**Key Editorial Guidelines (brand\u2011voice compliance)**  \n\n* Write as a **helpful peer** with support\u2011queue experience.  \n* Lead with a **sharp, measurable pain point** (e.g., \u201cEscalations add\u202f\u2248\u202f30\u202f% extra handling time\u201d).  \n* Use **clear, friendly, practical language**; avoid buzzwords (\u201cgame\u2011changer\u201d, \u201crevolutionary\u201d, etc.).  \n* End with a **soft CTA**: \u201cCurious how this works for your team? Book a 15\u2011minute demo to see the triage blueprint in action.\u201d  \n\n**Falsifiable Prediction**  \n\nWe expect each post\u2019s **engagement_rate** to exceed the LinkedIn median (3.82\u202f%).  \n\n```json\n{\n  \"channel\": \"linkedin\",\n  \"format\": \"how-to / opinion / case-study\",\n  \"topic\": \"Escalation triage | First\u2011reply SLA teardown | Chat\u2011log \u2192 knowledge\u2011base case study\",\n  \"persona\": \"support-manager | founder | customer-success-lead\",\n  \"title_or_angle\": \"The 3\u2011stage triage blueprint that cuts escalation time by \u224830\u202f% | Why forcing every"
+    }
+  ]
+}

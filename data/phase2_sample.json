@@ -1,0 +1,180 @@
+{
+  "metadata": {
+    "dataset_name": "flowdesk_phase2_sample",
+    "synthetic": true,
+    "note": "Synthetic sample dataset for Phase 2 memory design verification. Full 6-month dataset is built in Phase 4."
+  },
+  "brand_guideline": {
+    "document_id": "brand-guide-flowdesk-core",
+    "company": "FlowDesk",
+    "product_summary": "A helpdesk SaaS built for small businesses (5-50 person teams) to manage shared inboxes, SLAs, and practical support automation without enterprise bloat.",
+    "audience": "Support managers and founders at small businesses",
+    "channels": ["blog", "linkedin", "email"],
+    "voice_rules": [
+      "Clear, friendly, and practical — write like a helpful peer who has run a support queue",
+      "Lead with concrete support scenarios, real numbers, or step-by-step workflows",
+      "Tie insights back to booking a FlowDesk demo when appropriate without hard-sell pressure"
+    ],
+    "banned_phrases": [
+      "game-changer",
+      "revolutionary",
+      "hyper-competitive landscape",
+      "unlock synergies",
+      "supercharge your AI journey",
+      "next-gen paradigm"
+    ],
+    "primary_goal": "More qualified demo sign-ups",
+    "core_topics": [
+      "ticket response time",
+      "customer retention",
+      "support automation"
+    ],
+    "timestamp": "2026-10-01T09:00:00Z",
+    "synthetic": true
+  },
+  "posts": [
+    {
+      "post_id": "fd-sample-001",
+      "synthetic": true,
+      "channel": "linkedin",
+      "format": "how-to",
+      "topic": "ticket response time",
+      "persona": "support manager",
+      "author": "Maya Patel (Content Marketing Manager)",
+      "published_at": "2026-12-09T14:00:00Z",
+      "title": "How a 6-person support team cut first-response time from 4 hours to 28 minutes without hiring",
+      "hook": "We audited 1,200 Monday morning tickets and found 41% were waiting on one missing order field.",
+      "summary": "Step-by-step triage checklist: 3 auto-tagging rules, a pre-submit order-ID prompt, and a 15-minute morning queue sweep.",
+      "metrics": {
+        "impressions": 6840,
+        "clicks": 312,
+        "engagement_rate": 4.9,
+        "conversions": 9
+      },
+      "performance_tier": "top-performer",
+      "notes": "Strong save rate and 14 comments from support managers asking for the triage rule template; drove 9 demo sign-ups."
+    },
+    {
+      "post_id": "fd-sample-002",
+      "synthetic": true,
+      "channel": "linkedin",
+      "format": "announcement",
+      "topic": "support automation",
+      "persona": "founder",
+      "author": "Maya Patel (Content Marketing Manager)",
+      "published_at": "2026-11-18T15:00:00Z",
+      "title": "Introducing FlowDesk Smart Routing 2.0",
+      "hook": "We are thrilled to announce FlowDesk Smart Routing 2.0 is now live for all workspaces!",
+      "summary": "Feature release announcement listing five routing capabilities and a link to the changelog.",
+      "metrics": {
+        "impressions": 1920,
+        "clicks": 38,
+        "engagement_rate": 1.3,
+        "conversions": 1
+      },
+      "performance_tier": "underperformer",
+      "notes": "Announcement format with 'thrilled to announce' opener underperformed LinkedIn median; very few clicks or demo requests."
+    },
+    {
+      "post_id": "fd-sample-003",
+      "synthetic": true,
+      "channel": "blog",
+      "format": "case-study",
+      "topic": "customer retention",
+      "persona": "founder",
+      "author": "Maya Patel (Content Marketing Manager)",
+      "published_at": "2026-11-04T13:30:00Z",
+      "title": "Why 34% of churned SMB customers left after a slow refund reply (and how Pine & Co fixed it)",
+      "hook": "Slow support does not look like churn on day one; it shows up at renewal 60 days later.",
+      "summary": "Breakdown of Pine & Co's 14-person team tracking repeat-ticket churn, adding SLA alerts at 2 hours, and cutting churn by 18% over one quarter.",
+      "metrics": {
+        "impressions": 4150,
+        "clicks": 486,
+        "engagement_rate": 3.8,
+        "conversions": 16
+      },
+      "performance_tier": "top-performer",
+      "notes": "Highest demo sign-ups (16) among the sample; founders responded strongly to the revenue-retention math."
+    },
+    {
+      "post_id": "fd-sample-004",
+      "synthetic": true,
+      "channel": "email",
+      "format": "teardown",
+      "topic": "support automation",
+      "persona": "support manager",
+      "author": "Maya Patel (Content Marketing Manager)",
+      "published_at": "2026-10-22T16:00:00Z",
+      "title": "3 support automations that annoy customers (and the 2 that actually save 5 hours/week)",
+      "hook": "Auto-closing a ticket after 24 hours makes your dashboard look fast and makes customers furious.",
+      "summary": "Practical newsletter teardown contrasting bad bot deflection against helpful order-status lookups and VIP escalation rules, with a 10-minute FlowDesk walkthrough CTA.",
+      "metrics": {
+        "impressions": 2400,
+        "clicks": 295,
+        "engagement_rate": 4.4,
+        "conversions": 11
+      },
+      "performance_tier": "top-performer",
+      "notes": "39% open rate, 12.3% click-to-open, 11 demo sign-ups from support managers tired of robotic chatbots."
+    },
+    {
+      "post_id": "fd-sample-005",
+      "synthetic": true,
+      "channel": "blog",
+      "format": "comparison",
+      "topic": "ticket response time",
+      "persona": "support manager",
+      "author": "Maya Patel (Content Marketing Manager)",
+      "published_at": "2026-10-08T12:00:00Z",
+      "title": "Shared Gmail inbox vs. a lightweight helpdesk: real response times at 1,500 tickets/month",
+      "hook": "At 30 tickets a day, Gmail labels work fine. At 50 tickets a day, two agents reply to the same customer twice.",
+      "summary": "Honest side-by-side comparison showing when to stick with Gmail and when collision detection and SLA queues pay for themselves.",
+      "metrics": {
+        "impressions": 3380,
+        "clicks": 362,
+        "engagement_rate": 3.4,
+        "conversions": 12
+      },
+      "performance_tier": "top-performer",
+      "notes": "Honest 'when NOT to buy a helpdesk' section earned high trust and 12 demo sign-ups."
+    }
+  ],
+  "editor_feedback": [
+    {
+      "feedback_id": "fb-sample-001",
+      "synthetic": true,
+      "decision": "rejected",
+      "channel": "linkedin",
+      "topic": "support automation",
+      "reviewer": "Samir Rao (Head of Marketing)",
+      "reviewed_at": "2026-11-25T17:10:00Z",
+      "draft_title": "Supercharge Your AI Support Journey in Today's Hyper-Competitive Landscape",
+      "reason": "Rejected because the draft used banned hype phrases ('supercharge', 'hyper-competitive landscape', 'game-changer') and offered zero concrete workflow steps.",
+      "actionable_rule": "Never open with macro hype or buzzwords; start with a real support queue bottleneck and one measurable fix."
+    },
+    {
+      "feedback_id": "fb-sample-002",
+      "synthetic": true,
+      "decision": "edited",
+      "channel": "email",
+      "topic": "customer retention",
+      "reviewer": "Elena Brooks (Customer Success Lead)",
+      "reviewed_at": "2026-11-12T11:20:00Z",
+      "draft_title": "How Better Support Metrics Improve Retention",
+      "reason": "Edited the opening two paragraphs to replace vague 'improve customer delight' wording with the specific cost of a 48-hour refund delay, and changed the CTA from 'Learn More' to 'See the 2-hour SLA alert in a 15-min demo'.",
+      "actionable_rule": "Use concrete retention numbers and specific demo CTAs tied to the exact workflow shown in the email."
+    },
+    {
+      "feedback_id": "fb-sample-003",
+      "synthetic": true,
+      "decision": "approved",
+      "channel": "linkedin",
+      "topic": "ticket response time",
+      "reviewer": "Samir Rao (Head of Marketing)",
+      "reviewed_at": "2026-12-08T16:45:00Z",
+      "draft_title": "How a 6-person support team cut first-response time from 4 hours to 28 minutes without hiring",
+      "reason": "Approved without changes: clear, friendly, practical tone, specific ticket audit numbers in line 1, and actionable 3-step checklist.",
+      "actionable_rule": "Keep LinkedIn posts scannable with a concrete operational number in the hook and a numbered 3-step takeaway."
+    }
+  ]
+}

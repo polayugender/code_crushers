@@ -1,0 +1,56 @@
+[
+  {
+    "prediction_id": "pred-demo-hit-001",
+    "created_at": "2026-12-17T14:46:42.889209+00:00",
+    "channel": "linkedin",
+    "format": "how-to",
+    "topic": "customer retention",
+    "persona": "Arjun",
+    "title_or_angle": "How refund delays silently erode SMB renewals",
+    "metric_name": "engagement_rate",
+    "channel_median": 3.82,
+    "target_value": 4.39,
+    "statement": "LinkedIn how-to on customer retention for Arjun will beat our LinkedIn median engagement (3.82% -> target >= 4.39%).",
+    "evidence_doc_ids": [
+      "post-fd-057",
+      "post-fd-034",
+      "post-fd-017",
+      "post-fd-069",
+      "post-fd-025"
+    ],
+    "evidence_summary": "post-fd-057; post-fd-034; post-fd-017; post-fd-069; post-fd-025",
+    "status": "hit",
+    "actual_value": 5.3,
+    "evaluated_at": "2026-12-17T14:48:53.347955+00:00",
+    "linked_post_id": "fd-live-demo-081",
+    "lesson": "HIT: linkedin how-to on 'customer retention' (Arjun) achieved engagement_rate=5.3 vs target >= 4.39 (median 3.82, +1.48). Validates repeating this format/persona pairing. Concrete SLA breach hook + 3-step retention checklist earned 10 demo sign-ups.",
+    "synthetic": true
+  },
+  {
+    "prediction_id": "pred-demo-miss-002",
+    "created_at": "2026-12-17T14:48:47.722301+00:00",
+    "channel": "email",
+    "format": "teardown",
+    "topic": "support automation",
+    "persona": "Priya",
+    "title_or_angle": "2 automations that save 5h/week",
+    "metric_name": "open_rate",
+    "channel_median": 37.1,
+    "target_value": 40.1,
+    "statement": "Email teardown on support automation for Priya will beat our Email median open rate (37.1% -> target >= 40.1%).",
+    "evidence_doc_ids": [
+      "post-fd-050",
+      "post-fd-060",
+      "post-fd-061",
+      "post-fd-036",
+      "post-fd-059"
+    ],
+    "evidence_summary": "post-fd-050; post-fd-060; post-fd-061; post-fd-036; post-fd-059",
+    "status": "miss",
+    "actual_value": 28.1,
+    "evaluated_at": "2026-12-17T14:48:57.324573+00:00",
+    "linked_post_id": "fd-live-demo-082",
+    "lesson": "MISS: email teardown on 'support automation' (Priya) only reached open_rate=28.1 vs target >= 40.1 (median 37.1, -9.0). Review hook, subject length, timing, or angle before repeating. A 63-char subject line slipped through review, repeating the long-subject open-rate drop.",
+    "synthetic": true
+  }
+]

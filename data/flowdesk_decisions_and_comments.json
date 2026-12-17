@@ -1,0 +1,79 @@
+{
+  "synthetic": true,
+  "decisions": [
+    {
+      "decision_id": "dec-001",
+      "synthetic": true,
+      "decided_at": "2026-09-01T10:00:00Z",
+      "channel": "email",
+      "topic": "strategy",
+      "title": "Enforce <= 42-char email subject lines after Q3 open-rate drop",
+      "rationale": "June-August emails with 55-80 char subjects averaged ~21% opens vs. ~40% for short concrete subjects."
+    },
+    {
+      "decision_id": "dec-002",
+      "synthetic": true,
+      "decided_at": "2026-10-02T10:00:00Z",
+      "channel": "linkedin",
+      "topic": "strategy",
+      "title": "Stop standalone feature announcement posts on LinkedIn",
+      "rationale": "LinkedIn product announcements averaged <2% engagement; wrap product capabilities inside customer how-to workflows instead."
+    },
+    {
+      "decision_id": "dec-003",
+      "synthetic": true,
+      "decided_at": "2026-11-01T10:00:00Z",
+      "channel": "blog",
+      "topic": "customer retention",
+      "title": "Prioritize Arjun (founder) revenue-retention case studies for Q4 demo pipeline",
+      "rationale": "Blog case studies connecting SLA speed to churn/LTV generated 12-17 demo sign-ups each."
+    },
+    {
+      "decision_id": "dec-004",
+      "synthetic": true,
+      "decided_at": "2026-11-20T10:00:00Z",
+      "channel": "all",
+      "topic": "ticket response time",
+      "title": "Pace ticket-response-time posts to max 1 per 30 days on LinkedIn after Dec sprint",
+      "rationale": "Avoid audience fatigue among support managers; pivot late-December calendar to customer retention and practical automation."
+    }
+  ],
+  "comments": [
+    {
+      "comment_id": "cmt-001",
+      "synthetic": true,
+      "commented_at": "2026-08-05T15:00:00Z",
+      "channel": "linkedin",
+      "persona": "Priya",
+      "topic": "ticket response time",
+      "comment_text": "The pre-submit order ID prompt alone saved our 5-person queue 30 back-and-forth emails this week."
+    },
+    {
+      "comment_id": "cmt-002",
+      "synthetic": true,
+      "commented_at": "2026-09-20T14:15:00Z",
+      "channel": "linkedin",
+      "persona": "Arjun",
+      "topic": "customer retention",
+      "comment_text": "Auto-closing tickets was our worst CSAT mistake last year. Customers just felt ignored before renewal."
+    },
+    {
+      "comment_id": "cmt-003",
+      "synthetic": true,
+      "commented_at": "2026-10-23T11:10:00Z",
+      "channel": "email",
+      "persona": "Priya",
+      "topic": "support automation",
+      "comment_text": "Replied to book a demo \u2014 we tried a chatbot last quarter and hated it, but automatic order-status lookup makes total sense."
+    },
+    {
+      "comment_id": "cmt-004",
+      "synthetic": true,
+      "commented_at": "2026-11-06T16:30:00Z",
+      "channel": "blog",
+      "persona": "Arjun",
+      "topic": "customer retention",
+      "comment_text": "The refund-delay churn math convinced our team to finally move off a shared Gmail inbox."
+    }
+  ]
+}

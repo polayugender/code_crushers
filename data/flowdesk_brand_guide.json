@@ -1,0 +1,76 @@
+{
+  "synthetic": true,
+  "document_id": "brand-guide-flowdesk-core",
+  "company": "FlowDesk",
+  "product_summary": "FlowDesk is a lightweight helpdesk SaaS for 5-50 person small businesses: shared inbox, collision detection, SLA alerts, and practical support automation without enterprise bloat.",
+  "audience": "Priya (Support Manager at a 5-20 person support team) and Arjun (Founder at a 10-40 person SaaS/SMB)",
+  "personas": [
+    {
+      "name": "Priya Nair",
+      "role": "Support Manager",
+      "company_size": "18 employees (6 support reps)",
+      "pain_points": [
+        "Monday morning ticket pileups in shared Gmail",
+        "Two agents replying to the same customer",
+        "Missing missing order/account details before first reply",
+        "Robotic chatbots frustrating paying customers"
+      ],
+      "what_converts": "Step-by-step triage checklists, macro hygiene, honest tool comparisons, 10-min setup walkthroughs"
+    },
+    {
+      "name": "Arjun Mehta",
+      "role": "Founder / CEO",
+      "company_size": "28 employees",
+      "pain_points": [
+        "Silent churn 60 days after slow refund or billing replies",
+        "Support headcount growing faster than revenue",
+        "No visibility into SLA breaches until an angry escalation"
+      ],
+      "what_converts": "Revenue-retention math, real SMB case studies, cost-of-delay benchmarks, 15-min live demos"
+    }
+  ],
+  "team_members": [
+    {
+      "name": "Maya Patel",
+      "role": "Content Marketing Manager"
+    },
+    {
+      "name": "Samir Rao",
+      "role": "Head of Marketing (Editor)"
+    },
+    {
+      "name": "Elena Brooks",
+      "role": "Customer Success Lead (Reviewer)"
+    },
+    {
+      "name": "Rohan Verma",
+      "role": "Product Lead (Reviewer)"
+    }
+  ],
+  "channels": [
+    "blog",
+    "linkedin",
+    "email"
+  ],
+  "voice_rules": [
+    "Clear, friendly, and practical \u2014 write like a peer who has worked a Monday support queue",
+    "Lead with concrete operational numbers, real queue friction, or honest trade-offs",
+    "Never use vague 'Learn more' CTAs; link demos to the specific workflow shown"
+  ],
+  "banned_phrases": [
+    "game-changer",
+    "revolutionary",
+    "hyper-competitive landscape",
+    "unlock synergies",
+    "supercharge your AI journey",
+    "next-gen paradigm",
+    "thrilled to announce"
+  ],
+  "primary_goal": "More qualified demo sign-ups",
+  "core_topics": [
+    "ticket response time",
+    "customer retention",
+    "support automation"
+  ],
+  "timestamp": "2026-06-15T09:00:00Z"
+}
