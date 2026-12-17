@@ -18,7 +18,6 @@ for _p in (str(REPO_ROOT), str(SRC_DIR)):
         sys.path.insert(0, str(_p))
 
 from contentmemory.agent import AgentConfigurationError, AgentResponse, ContentMemoryAgent
-from contentmemory.backup import create_sqlite_backup, verify_backup_restore
 from contentmemory.config import Settings, load_settings
 from contentmemory.db import (
     AuthorizationError,
@@ -43,7 +42,7 @@ from contentmemory.security import (
     validate_publish_date,
     validate_text_field,
 )
-from contentmemory.workspaces import WorkspaceProfile, get_workspace_paths, load_workspace_posts, load_workspace_profile
+from contentmemory.workspaces import WorkspaceProfile
 
 st.set_page_config(
     page_title="ContentMemory — Personal Content Strategy Agent",
@@ -85,11 +84,6 @@ def _reset_workspace_session() -> None:
     st.session_state.on_response = None
     st.session_state.recent_events = []
     st.session_state.pending_ops = {}
-
-
-def _require_admin(user: UserAccount) -> None:
-    if user.role != "admin":
-        raise AuthorizationError("Admin privileges are required for this action.")
 
 
 def _require_workspace_owner(db: ContentMemoryDB, slug: str, user: UserAccount) -> WorkspaceRecord:
@@ -162,7 +156,7 @@ def _render_auth_gate(db: ContentMemoryDB) -> UserAccount | None:
                         st.session_state.active_workspace_slug = ""
                         st.session_state.demo_mode = False
                         _reset_workspace_session()
-                        st.success(f"Account created ({user.username}, role={user.role}).")
+                        st.success(f"Account created ({user.username}).")
                         st.rerun()
                     except (SecurityValidationError, RateLimitExceededError) as exc:
                         st.error(str(exc))
@@ -886,10 +880,7 @@ def _render_learned_tab(
     c1, c2 = st.columns([1, 1])
     if c1.button("Refresh Mental Models", type="primary"):
         try:
-            if not ws.profile.is_demo:
-                _require_workspace_owner(db, ws.slug, user)
-            else:
-                _require_admin(user)
+            _require_workspace_owner(db, ws.slug, user)
             db.check_and_record_rate_limit(
                 actor_key=user.user_id,
                 action="mental_model_refresh",
@@ -965,52 +956,11 @@ def _render_learned_tab(
             st.error(f"Could not load document list: {exc}")
 
 
-def _render_admin_tab(
-    db: ContentMemoryDB, user: UserAccount, settings: Settings, store: ContentMemoryStore
-) -> None:
-    _require_admin(user)
-    st.subheader("Admin Controls — Bank Operations & Database Backups")
-    st.write(f"- **Active Bank ID:** `{settings.bank_id}`")
-    st.write(f"- **Groq Model:** `{settings.groq_model}`")
-
-    c1, c2 = st.columns(2)
-    if c1.button("Provision / Re-sync Bank Template"):
-        try:
-            _require_admin(user)
-            info = store.ensure_bank()
-            st.success(f"Bank template synced: {info}")
-        except (AuthorizationError, MemoryServiceError) as exc:
-            st.error(str(exc))
-
-    if c2.button("Create & Verify Database Backup"):
-        try:
-            _require_admin(user)
-            bkp_path = create_sqlite_backup(db_path=db.db_path)
-            res = verify_backup_restore(bkp_path, source_db_path=db.db_path)
-            if res.integrity_ok:
-                st.success(
-                    f"Backup created & restore verified (`{bkp_path.name}`) — "
-                    f"integrity=OK, counts={res.restored_counts}"
-                )
-            else:
-                st.error(f"Backup restore verification failed: {res}")
-        except Exception as exc:
-            st.error(f"Backup failed: {exc}")
-
-    try:
-        directives = store.list_directives()
-        st.markdown("#### Active Hindsight Directives")
-        for d in directives:
-            st.write(f"- **{d['name']}** (priority={d['priority']}, active={d['is_active']}): {d['content']}")
-    except MemoryServiceError as exc:
-        st.error(f"Could not load directives: {exc}")
-
-
 def _render_workspace_sidebar(
     db: ContentMemoryDB, user: UserAccount, base_settings: Settings
 ) -> WorkspaceRecord | None:
     with st.sidebar:
-        st.write(f"**Signed in:** `{user.username}` ({user.role})")
+        st.write(f"**Signed in:** `{user.username}`")
         if st.button("Sign Out"):
             st.session_state.auth_user_id = ""
             st.session_state.active_workspace_slug = ""
@@ -1051,28 +1001,6 @@ def _render_workspace_sidebar(
                     st.rerun()
                 except (SecurityValidationError, RateLimitExceededError) as exc:
                     st.error(str(exc))
-
-        if user.role == "admin":
-            st.divider()
-            demo_toggle = st.checkbox(
-                "Admin: Preview FlowDesk Demo Showcase",
-                value=st.session_state.demo_mode,
-            )
-            if demo_toggle != st.session_state.demo_mode:
-                st.session_state.demo_mode = demo_toggle
-                _reset_workspace_session()
-                st.rerun()
-
-        if st.session_state.demo_mode and user.role == "admin":
-            demo_paths = get_workspace_paths("flowdesk-demo", is_demo=True)
-            demo_profile = load_workspace_profile(demo_paths)
-            return WorkspaceRecord(
-                workspace_id="demo-flowdesk",
-                slug="flowdesk-demo",
-                owner_user_id=user.user_id,
-                bank_id=demo_paths.bank_id,
-                profile=demo_profile,
-            )
 
         if st.session_state.active_workspace_slug:
             try:
@@ -1122,13 +1050,8 @@ def main() -> None:
     ws_settings = replace(base_settings, bank_id=ws.bank_id)
     try:
         store = ContentMemoryStore(ws_settings)
-        if ws.profile.is_demo:
-            demo_paths = get_workspace_paths("flowdesk-demo", is_demo=True)
-            known_posts = load_workspace_posts(demo_paths)
-            posts_provider = lambda: load_workspace_posts(demo_paths)  # noqa: E731
-        else:
-            known_posts = db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)
-            posts_provider = lambda: db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)  # noqa: E731
+        known_posts = db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)
+        posts_provider = lambda: db.list_posts(workspace_id=ws.workspace_id, owner_user_id=user.user_id)  # noqa: E731
 
         agent = ContentMemoryAgent(ws_settings, store=store, posts_provider=posts_provider)
     except (MemoryServiceError, AgentConfigurationError) as exc:
@@ -1156,26 +1079,18 @@ def main() -> None:
         "Self-Scorecard (Hit / Miss)",
         "What I've Learned",
     ]
-    if user.role == "admin":
-        tab_names.append("Admin: Health & Backups")
 
     tabs = st.tabs(tab_names)
     with tabs[0]:
         _render_planner_tab(db, user, ws, store, agent, known_posts)
     with tabs[1]:
-        if ws.profile.is_demo:
-            st.info("Switch to your own workspace to edit your personal brand profile.")
-        else:
-            _render_brand_profile_form(db, user, ws, store)
+        _render_brand_profile_form(db, user, ws, store)
     with tabs[2]:
         _render_feedback_and_results_tab(db, user, ws, store, known_posts)
     with tabs[3]:
         _render_scorecard_tab(db, user, ws, store, known_posts)
     with tabs[4]:
         _render_learned_tab(db, user, ws, store)
-    if user.role == "admin":
-        with tabs[5]:
-            _render_admin_tab(db, user, ws_settings, store)
 
 
 if __name__ == "__main__":

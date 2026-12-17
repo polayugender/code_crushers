@@ -132,6 +132,7 @@ class ContentMemoryDB:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rate_limits_lookup
                     ON rate_limits(actor_key, action, occurred_at);
+                UPDATE users SET role = 'user' WHERE role != 'user';
                 """
             )
 
@@ -201,9 +202,7 @@ class ContentMemoryDB:
             if existing is not None:
                 raise SecurityValidationError(f"Username '{clean_user}' is already registered.")
 
-            total_row = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
-            is_first = (int(total_row["cnt"]) == 0) if total_row else False
-            role = "admin" if is_first else "user"
+            role = "user"
 
             conn.execute(
                 """

@@ -96,10 +96,10 @@ class DatabaseSecurityTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_roles_and_lockout_after_five_failures(self) -> None:
-        admin = self.db.register_user(username="alice", password="Password123!")
-        member = self.db.register_user(username="bob", password="Password123!")
-        self.assertEqual(admin.role, "admin")
-        self.assertEqual(member.role, "user")
+        first_user = self.db.register_user(username="alice", password="Password123!")
+        second_user = self.db.register_user(username="bob", password="Password123!")
+        self.assertEqual(first_user.role, "user")
+        self.assertEqual(second_user.role, "user")
 
         for _ in range(4):
             with self.assertRaises(AuthorizationError):
