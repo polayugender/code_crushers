@@ -176,6 +176,7 @@ class ContentMemoryAgent:
         store: ContentMemoryStore | None = None,
         *,
         groq_client: Any | None = None,
+        posts_path: Path | None = None,
         timeout_seconds: float = 45.0,
         max_tool_rounds: int = 6,
         max_tool_errors: int = 2,
@@ -190,6 +191,7 @@ class ContentMemoryAgent:
 
         self.settings = settings
         self.store = store or ContentMemoryStore(settings)
+        self.posts_path = posts_path
         self.client = groq_client or Groq(
             api_key=settings.groq_api_key,
             timeout=timeout_seconds,
@@ -422,7 +424,11 @@ class ContentMemoryAgent:
         else:
             system_prompt = SYSTEM_PROMPT_MEMORY_ON
             has_posts = any("kind:post" in m.tags or "kind:performance" in m.tags for m in recalled_collector)
-            medians_note = _format_medians_context() if has_posts else "CHANNEL MEDIAN BASELINES: No published post metrics retained in this bank yet."
+            medians_note = (
+                _format_medians_context(self.posts_path)
+                if has_posts
+                else "CHANNEL MEDIAN BASELINES: No published post metrics retained in this workspace yet."
+            )
             joined_context = "\n\n".join(context_blocks) if context_blocks else "No prior memories found."
             user_content = (
                 f"Use the retrieved brand memory below to answer the user's request.\n\n"
@@ -509,9 +515,9 @@ class ContentMemoryAgent:
         except MemoryServiceError:
             has_post_history = False
         medians_note = (
-            _format_medians_context()
+            _format_medians_context(self.posts_path)
             if has_post_history
-            else "CHANNEL MEDIAN BASELINES: No published post metrics retained in this bank yet."
+            else "CHANNEL MEDIAN BASELINES: No published post metrics retained in this workspace yet."
         )
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT_MEMORY_ON + "\n\n" + medians_note},
@@ -682,12 +688,14 @@ def _dedupe_memories(items: list[RecalledMemory]) -> list[RecalledMemory]:
     return unique
 
 
-def _format_medians_context() -> str:
-    posts = load_posts_for_baselines()
+def _format_medians_context(posts_path: Path | None = None) -> str:
+    if posts_path is None or not posts_path.exists():
+        return "CHANNEL MEDIAN BASELINES: No published posts logged for this workspace yet."
+    posts = load_posts_for_baselines(posts_path)
     if not posts:
-        return "CHANNEL MEDIAN BASELINES: No historical post baseline file loaded yet."
+        return "CHANNEL MEDIAN BASELINES: No published posts logged for this workspace yet."
     medians = compute_channel_medians(posts)
-    lines = ["COMPUTED CHANNEL MEDIAN BASELINES (from FlowDesk history):"]
+    lines = ["COMPUTED CHANNEL MEDIAN BASELINES (from this workspace's history):"]
     for ch in ("linkedin", "email", "blog"):
         m = medians.get(ch, {})
         if not m:

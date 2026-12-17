@@ -3,6 +3,9 @@
 api.env
 .env.local
 
+# Per-user runtime workspaces
+data/workspaces/
+
 # Python
 .venv/
 __pycache__/

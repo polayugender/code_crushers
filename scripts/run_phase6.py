@@ -24,7 +24,7 @@ from contentmemory.predictions import (
 def main() -> int:
     settings = load_settings()
     store = ContentMemoryStore(settings)
-    agent = ContentMemoryAgent(settings, store=store)
+    agent = ContentMemoryAgent(settings, store=store, posts_path=REPO_ROOT / "data" / "flowdesk_posts.json")
 
     posts = load_posts_for_baselines()
     medians = compute_channel_medians(posts)

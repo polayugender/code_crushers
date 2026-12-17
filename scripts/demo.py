@@ -79,7 +79,8 @@ def run_learning_curve(query: str = DEMO_QUERY) -> dict[str, Any]:
             # Small pause to stay friendly to Groq's 8,000 TPM on-demand quota
             time.sleep(8.0)
         stage_settings = replace(settings, bank_id=bank_id)
-        agent = ContentMemoryAgent(stage_settings)
+        posts_path = (DATA_DIR / "flowdesk_posts.json") if bank_id == settings.bank_id else None
+        agent = ContentMemoryAgent(stage_settings, posts_path=posts_path)
         res = agent.run(query, memory_enabled=True)
         results.append(
             {
